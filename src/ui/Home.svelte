@@ -110,26 +110,24 @@
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
-  .shell > header { flex: none; display: flex; align-items: center; gap: 8px; height: 47px; padding: 0 8px 0 14px; }
-  h1 { font-size: 15px; font-weight: 700; }
+  .shell > header { flex: none; display: flex; align-items: center; gap: 6px; height: 47px; padding: 0 8px 0 18px; }
+  h1 { font-size: 14px; font-weight: 700; }
   main { flex: 1; margin: 0 var(--gap) var(--gap); }
   .dragging { box-shadow: var(--panel-shadow), 0 0 0 3px var(--aqua); }
-  ul { flex: 1; min-height: 0; overflow: hidden auto; list-style: none; margin: 0; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-content: start; gap: 14px; }
+  ul { flex: 1; min-height: 0; overflow: hidden auto; list-style: none; margin: 0; padding: var(--inset-body); display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-content: start; gap: 12px; }
   li { position: relative; min-width: 0; }
   .project {
-    width: 100%; display: block; padding: 0; text-align: left; overflow: hidden; background: var(--btn-fill); border: 1px solid var(--btn-line); border-radius: var(--radius);
-    box-shadow: inset 0 1px 0 var(--btn-shine), var(--btn-shadow); transition: border-color 0.1s, box-shadow 0.1s;
+    width: 100%; display: block; padding: 0; text-align: left; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); transition: border-color 0.1s;
   }
-  .project:hover { border-color: var(--violet); box-shadow: var(--btn-shadow), var(--halo); }
-  .project:active { filter: brightness(0.94); }
-  .picture { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--stage); color: #51467a; }
+  .project:hover { border-color: var(--violet); }
+  .picture { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--stage); color: var(--tag-line); }
   img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-  .length { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px; background: rgb(7 5 13 / 0.85); color: #f2eefb; font-size: 12px; font-weight: 600; }
-  .text { display: grid; gap: 2px; padding: 9px 12px 10px; }
+  .length { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: var(--radius-small); background: var(--tag); color: var(--tag-ink); font-size: 12px; font-weight: 600; }
+  .text { display: grid; gap: 2px; padding: 8px 12px; }
   .name { font-size: 14px; font-weight: 600; }
   .date { display: flex; justify-content: space-between; gap: 12px; }
   .date, .moved { font-size: 12px; color: var(--ink-3); }
-  .moved { display: flex; align-items: center; gap: 5px; color: var(--warning); font-weight: 600; }
-  .remove { position: absolute; right: 7px; top: 7px; opacity: 0; }
+  .moved { display: flex; align-items: center; gap: 6px; color: var(--warning); font-weight: 600; }
+  .remove { position: absolute; right: 6px; top: 6px; opacity: 0; }
   li:hover .remove, .remove:focus-visible { opacity: 1; }
 </style>

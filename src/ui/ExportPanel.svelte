@@ -43,7 +43,7 @@
 </script>
 
 {#snippet card(group: string, chosen: boolean, name: string, fact: string, onpick: () => void)}
-  <label class={["card", { chosen }]}><input type="radio" name={group} checked={chosen} onchange={onpick} /><span class="grow">{name}</span><span class="fact">{fact}</span></label>
+  <label class={["card", { selected: chosen }]}><input type="radio" name={group} checked={chosen} onchange={onpick} /><span class="grow">{name}</span><span class="badge">{fact}</span></label>
 {/snippet}
 
 <section class="panel main">
@@ -79,19 +79,14 @@
 
 <style>
   .halves { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .halves > div { min-height: 0; overflow-y: auto; padding: 16px 20px; }
+  .halves > div { min-height: 0; overflow-y: auto; padding: var(--inset-body); }
   .halves > :first-child { border-right: 1px solid var(--line-2); }
-  h3 { margin-bottom: 14px; font-size: 14px; font-weight: 700; }
-  .card { display: flex; align-items: center; gap: 12px; height: 52px; margin-bottom: 8px; padding: 0 14px; border-radius: 5px; background: var(--well); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
-  .card:hover { border-color: var(--btn-line); }
-  .card.chosen { background: var(--selected); border-color: var(--violet); }
-  .fact { padding: 2px 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; color: var(--ink-2); }
-  .clip { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px 0 42px; font-size: 14px; font-weight: 500; }
+  h3 { margin-bottom: 12px; }
+  .card { margin-bottom: 6px; }
+  .clip { display: flex; align-items: center; gap: 12px; height: 30px; padding: 0 12px 0 40px; }
   .clip:has(:disabled) { opacity: 0.45; }
-  .clip .quiet { font-size: 13px; }
-  .halves > .format { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: 0; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 0; }
-  .go { display: flex; align-items: center; justify-content: end; gap: 16px; padding: 0 20px 16px; }
-  .go .btn { height: 44px; padding: 0 28px; font-size: 15px; }
+  .halves > .format { display: flex; flex-direction: column; gap: 12px; overflow: hidden; padding: 0; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--inset-body) var(--inset-body) 0; }
+  .go { display: flex; align-items: center; justify-content: end; gap: 12px; padding: 0 var(--inset-body) var(--inset-body); }
   .warn { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--warning); }
 </style>

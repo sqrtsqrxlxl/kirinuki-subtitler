@@ -31,7 +31,7 @@
   <div class="list" role="radiogroup" aria-label="Speakers">
     {#each who as i (i)}
       {const chosen = $derived(session.doc.speakers[i]?.id === session.styleFor)}
-      <button class={["btn speaker", { chosen }]} role="radio" aria-checked={chosen} onclick={() => choose(i)} title={i < 0 ? "0" : `${i + 1}`}>
+      <button class={["btn speaker", { selected: chosen }]} role="radio" aria-checked={chosen} onclick={() => choose(i)} title={i < 0 ? "0" : `${i + 1}`}>
         <Chip doc={session.doc} index={i} /><span class="cut grow">{speakerName(session.doc, i)}</span>
         {#if chosen}<Icon name="check" />{/if}
       </button>
@@ -40,8 +40,7 @@
 </section>
 
 <style>
-  .list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 38px; gap: 6px; padding: 7px; align-content: start; }
-  .speaker { height: 38px; justify-content: start; gap: 9px; padding: 0 9px; font-weight: 500; text-align: left; }
-  .speaker.chosen { background: var(--selected); border-color: var(--violet); font-weight: 700; }
+  .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: var(--inset-body); align-content: start; }
+  .speaker { justify-content: start; padding: 0 8px; text-align: left; }
   .speaker :global(svg) { color: var(--violet); }
 </style>

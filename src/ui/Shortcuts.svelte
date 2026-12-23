@@ -28,9 +28,9 @@
 
 <style>
   dialog { width: 800px; }
-  .cols { columns: 2; column-gap: 32px; padding: 16px; }
-  section { break-inside: avoid; margin-bottom: 18px; }
-  h3 { margin-bottom: 6px; font-size: 13px; font-weight: 700; }
+  .cols { columns: 2; column-gap: 24px; padding: var(--inset-body); }
+  section { break-inside: avoid; margin-bottom: 12px; }
+  h3 { margin-bottom: 6px; }
   dl { display: grid; grid-template-columns: 112px 1fr; margin: 0; border-top: 1px solid var(--line-2); }
   dt, dd { margin: 0; padding: 5px 0; border-bottom: 1px solid var(--line-2); }
   dd { align-self: stretch; display: flex; align-items: center; color: var(--ink-2); }

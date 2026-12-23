@@ -12,7 +12,7 @@ These are likely to be tuned, so each is one variable in `src/app.css`:
 | `--font` | All interface text. Segoe UI, the Windows system font, on trial since 2026-12-23. The drawings used Archivo (npm `@fontsource-variable/archivo`): to go back, install it, import it in `main.ts` and put it first in the list. |
 | `--gap` | Space between and around the panels. |
 | `--radius`, `--radius-small` | Corners of panels, and of buttons and fields. |
-| `--glow` | Strength of the glow on orange, violet, the playhead and the time display. 0 is none. |
+| `--inset-body` | Space inside panels and dialogs. |
 
 `SPECTROGRAM_ON_TOP` in `Timeline.svelte` swaps the spectrogram and the sound wave.
 The fonts of the subtitles themselves have nothing to do with any of this.
@@ -28,13 +28,20 @@ The fonts of the subtitles themselves have nothing to do with any of this.
   orange, aqua, in that order.
 - **One typeface**, 400 to 700. No monospace, no capitals, no wide tracking. Numbers are tabular.
 - **Times are in frames**: `MM:SS:FF`, with hours when there are any and always in the big display.
-- **Not flat.** Panels are raised off a darker ground, buttons are domed, fields are sunken.
+- **Quiet around the content.** Panels are raised off a darker ground and fields are sunken, but buttons,
+  headers and chips are flat. Only timeline clips, the orange button and Play have a gloss. No glow.
+- **Few sizes.** Space is 12 px inside panels and between groups, 6 px between controls. Corners are 6 px
+  for panels and cards, 4 px for the rest. Buttons and fields are 30 px high, 26 px in headers and tool
+  strips; the exceptions are Play (34) and In and Out (52). Text is 12, 13 or 14 px, and 17 for the
+  timecode; weights are 400, 600 and 700. Table rows are 36 px, choice cards 40.
+- **Two states.** Selected is a flat `--selected` with a violet border. Switched on is flat violet.
 
 ## Parts
 
 - `.panel` is a raised surface with a 40 px header. The one last clicked, or reached with the
   keyboard, has a violet outline; no other has. `.panel.main` is where each screen starts.
-- `.btn` with `.icon`, `.small`, `.primary` (orange) or `.on` (violet, for a tool or switch that is on).
+- `.btn` with `.icon`, `.small`, `.primary` (orange), `.on` or `.selected`. `.bare` is an icon
+  without a button around it. `.card` is a choice with a radio button.
 - `.field` is a sunken box; `.inline` looks like text until it is touched.
 - `Cell.svelte` is a value in a table: text until it is double-clicked.
 - `.columns` with `.head` and `.row` is a table; the panel sets `--columns`.
@@ -51,5 +58,5 @@ behind and a tag shows the change in frames. The playhead is a line with a trian
 
 ## States
 
-Hover is a little lighter with a stronger border. Pressed is darker, moved down 1 px. Disabled is 45%
+Hover is a little lighter. Pressed is darker, moved down 1 px. Disabled is 45%
 opaque. Keyboard focus is a violet outline. Only colour and shadow change gradually, in 0.1 s.

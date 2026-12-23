@@ -192,15 +192,15 @@
   <div class="controls">
     <span class="now">{formatShort(session.time, session.fps)}</span>
     <div class="buttons">
-      <button class="btn icon" onclick={() => session.seek(session.time - 5)} aria-label="Back 5 seconds" title="Back 5 seconds (←)"><Icon name="previous" /></button>
+      <button class="btn icon" onclick={() => session.seek(session.time - 5)} aria-label="Back 5 seconds" title="Back 5 seconds (Shift+←)"><Icon name="previous" /></button>
       <button class="btn icon" onclick={() => session.replay()} aria-label="Play again" title="Play again"><Icon name="replay" /></button>
       <button class={["btn icon primary play", { playing: session.playing }]} onclick={() => session.togglePause()} aria-label={session.playing ? "Pause" : "Play"} title={session.playing ? "Pause (K)" : "Play (Space)"}><Icon name={session.playing ? "pause" : "play"} /></button>
-      <button class="btn icon" onclick={() => session.seek(session.time + 5)} aria-label="Forward 5 seconds" title="Forward 5 seconds (→)"><Icon name="next" /></button>
+      <button class="btn icon" onclick={() => session.seek(session.time + 5)} aria-label="Forward 5 seconds" title="Forward 5 seconds (Shift+→)"><Icon name="next" /></button>
     </div>
     <span class="end">
       <span class="volume">
         <input type="range" min="0" max="1" step="0.05" bind:value={volume} oninput={() => (muted = false)} aria-label="Volume" style:--done="{(muted ? 0 : volume) * 100}%" />
-        <button onclick={() => (muted = !muted)} aria-label={muted ? "Sound on" : "Sound off"} title={muted ? "Sound on" : "Sound off"}><Icon name={muted || !volume ? "muted" : "sound"} /></button>
+        <button class="bare" onclick={() => (muted = !muted)} aria-label={muted ? "Sound on" : "Sound off"} title={muted ? "Sound on" : "Sound off"}><Icon name={muted || !volume ? "muted" : "sound"} /></button>
       </span>
       {formatShort(media.duration, session.fps)}
     </span>
@@ -226,19 +226,17 @@
   .track { position: relative; flex: none; height: 14px; background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 4px no-repeat; }
   .track i, .done { position: absolute; top: 0; height: 4px; }
   .track i { min-width: 2px; background: var(--aqua); opacity: 0.6; }
-  .done { background: var(--orange); box-shadow: 0 0 calc(6px * var(--glow)) var(--orange); }
+  .done { background: var(--orange); }
   .scrub { position: absolute; left: -6px; top: -6px; width: calc(100% + 12px); background: none; }
   .scrub::-webkit-slider-thumb { width: 12px; height: 12px; background: var(--orange); border: 2px solid var(--panel); }
 
-  .controls { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; height: 41px; padding: 0 12px 5px; }
-  .now { font-size: 16px; font-weight: 600; }
-  .buttons { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; }
+  .controls { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; height: 41px; padding: 0 12px 6px; }
+  .now { font-size: 14px; font-weight: 600; }
+  .buttons { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; }
   .play { width: 34px; height: 34px; border-radius: 50%; padding-left: 2px; }
   .play.playing { padding-left: 0; }
-  .end { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-weight: 500; }
+  .end { display: flex; align-items: center; gap: 6px; color: var(--ink-3); }
   .volume { position: relative; display: flex; }
-  .volume button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--ink-3); }
-  .volume button:hover { color: var(--ink); }
   /* Comes up over the button. */
   .volume input { position: absolute; left: 4px; bottom: 28px; width: 84px; transform: rotate(-90deg); transform-origin: 8px 8px; opacity: 0; pointer-events: none; transition: opacity 0.1s; }
   .volume:hover input, .volume:focus-within input { opacity: 1; pointer-events: auto; }

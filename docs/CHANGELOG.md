@@ -4,6 +4,16 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.8.2 — not released yet (consistency)
+
+### Changed
+
+- **All** — The same spacing inside every panel, two sizes of corners and of buttons, four text sizes,
+  and one look each for "selected" and "switched on". Gloss is only on timeline clips and the orange
+  buttons, and nothing glows any more.
+- **01 Clips** — The In and Out panel has a title, like the other panels in that place.
+- **Subtitles** — The line on screen has an orange number instead of an orange edge.
+
 ## v0.8.1 — not released yet (after trying the new look)
 
 ### New features

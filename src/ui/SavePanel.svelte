@@ -20,7 +20,6 @@
 </section>
 
 <style>
-  .body { flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 8px; }
-  .folder { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 8px; }
-  .btn { height: 34px; }
+  .body { flex: 1; display: flex; align-items: start; gap: 6px; padding: var(--inset-body); }
+  .folder { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
 </style>

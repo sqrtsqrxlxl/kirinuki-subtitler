@@ -58,9 +58,9 @@
     <fieldset>
       <legend>Translate with</legend>
       {#each SERVICES as [id, name] (id)}
-        <label class={["card", { chosen: provider === id }]}>
+        <label class={["card", { selected: provider === id }]}>
           <input type="radio" bind:group={provider} value={id} onchange={() => (result = null)} /><span class="grow">{name}</span>
-          {#if id === "local" && !app.settings!.localReady}<span class="fact">5.1 GB</span>{:else if app.settings!.hasKey[id]}<Icon name="check" />{/if}
+          {#if id === "local" && !app.settings!.localReady}<span class="badge">5.1 GB</span>{:else if app.settings!.hasKey[id]}<Icon name="check" />{/if}
         </label>
       {/each}
     </fieldset>
@@ -91,18 +91,14 @@
 
 <style>
   dialog { width: 460px; }
-  form { display: grid; gap: 14px; padding: 16px; }
+  form { display: grid; gap: 12px; padding: var(--inset-body); }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
   legend, .stack span { font-size: 12px; font-weight: 600; color: var(--ink-3); }
-  legend { padding: 0; margin-bottom: 8px; }
-  .card { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 5px; background: var(--well); border: 1px solid var(--line); font-weight: 600; }
-  .card:hover { border-color: var(--btn-line); }
-  .card.chosen { background: var(--selected); border-color: var(--violet); }
+  legend { padding: 0; margin-bottom: 6px; }
   .card :global(svg) { color: var(--violet); }
-  .fact { padding: 1px 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; color: var(--ink-2); }
-  .formats { display: flex; gap: 20px; }
-  .save { display: flex; align-items: center; justify-content: end; gap: 14px; }
+  .formats { display: flex; gap: 12px; }
+  .save { display: flex; align-items: center; justify-content: end; gap: 12px; }
   .result { flex: 1; color: var(--warning); font-weight: 600; user-select: text; overflow-wrap: anywhere; }
   .result.ok { color: var(--ink); }
-  footer { display: flex; align-items: center; height: 42px; padding: 0 8px 0 16px; background: var(--head); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  footer { display: flex; align-items: center; height: 40px; padding: 0 8px 0 12px; background: var(--head); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
 </style>

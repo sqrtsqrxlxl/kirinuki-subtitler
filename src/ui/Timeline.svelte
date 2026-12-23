@@ -99,7 +99,7 @@
   const palette = $derived.by(() => {
     void app.dark;
     if (!width) return null;
-    const names = ["font", "glow", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "silent", "loud"] as const;
+    const names = ["font", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "silent", "loud", "tag", "tag-line", "tag-ink"] as const;
     return Object.fromEntries(names.map((n) => [n, colour(`--${n}`)])) as Record<(typeof names)[number], string>;
   });
   type Palette = NonNullable<typeof palette>;
@@ -178,8 +178,6 @@
       g.save();
       g.strokeStyle = c.rim;
       g.lineWidth = 2;
-      g.shadowColor = `rgb(255 255 255 / ${0.4 * Number(c.glow)})`;
-      g.shadowBlur = 14 * devicePixelRatio;
       shape(1);
       g.stroke();
       g.restore();
@@ -291,7 +289,7 @@
 
   function drawRuler(g: CanvasRenderingContext2D, c: Palette, end: number) {
     const { fps } = session;
-    g.font = `400 11px ${c.font}`;
+    g.font = `400 12px ${c.font}`;
     const tick = (t: number, text?: string) => {
       const px = Math.round(x(t));
       g.fillStyle = c["btn-line"];
@@ -343,16 +341,16 @@
     g.shadowColor = "rgb(0 0 0 / 0.4)";
     g.shadowBlur = 6 * devicePixelRatio;
     g.shadowOffsetY = 2 * devicePixelRatio;
-    g.fillStyle = "#0c0915";
+    g.fillStyle = c.tag;
     g.beginPath();
     g.roundRect(left, top, wide, 22, 3);
     g.fill();
     g.restore();
-    g.strokeStyle = "#51467a";
+    g.strokeStyle = c["tag-line"];
     g.beginPath();
     g.roundRect(left + 0.5, top + 0.5, wide - 1, 21, 3);
     g.stroke();
-    g.fillStyle = "#f2eefb";
+    g.fillStyle = c["tag-ink"];
     g.fillText(shift, left + 8, top + 11.5);
   }
 
@@ -570,15 +568,15 @@
   </header>
   <div class="body" style:height="{HEIGHT}px">
     <div class="tools">
-      <button class={["btn icon", { on: cutting || tool === "select" }]} onclick={() => (tool = "select")} aria-label="Select" title="Select"><Icon name="select" /></button>
+      <button class={["btn icon small", { on: cutting || tool === "select" }]} onclick={() => (tool = "select")} aria-label="Select" title="Select"><Icon name="select" /></button>
       {#if cutting}
-        <button class="btn icon" onclick={() => session.markClip("in")} aria-label="Mark in" title="Mark in (I)"><Icon name="in" /></button>
-        <button class="btn icon" onclick={() => session.markClip("out")} aria-label="Mark out" title="Mark out (O)"><Icon name="out" /></button>
+        <button class="btn icon small" onclick={() => session.markClip("in")} aria-label="Mark in" title="Mark in (I)"><Icon name="in" /></button>
+        <button class="btn icon small" onclick={() => session.markClip("out")} aria-label="Mark out" title="Mark out (O)"><Icon name="out" /></button>
       {:else}
-        <button class={["btn icon", { on: tool === "split" }]} onclick={() => (tool = "split")} aria-label="Split" title="Split"><Icon name="split" /></button>
-        <button class="btn icon" disabled={!session.line} onclick={() => session.mergeLine()} aria-label="Merge with the next line" title="Merge with the next line (M)"><Icon name="merge" /></button>
+        <button class={["btn icon small", { on: tool === "split" }]} onclick={() => (tool = "split")} aria-label="Split" title="Split"><Icon name="split" /></button>
+        <button class="btn icon small" disabled={!session.line} onclick={() => session.mergeLine()} aria-label="Merge with the next line" title="Merge with the next line (M)"><Icon name="merge" /></button>
       {/if}
-      <button class={["btn icon", { on: session.snap }]} aria-pressed={session.snap} onclick={() => (session.snap = !session.snap)} aria-label="Snap" title="Snap"><Icon name="snap" /></button>
+      <button class={["btn icon small", { on: session.snap }]} aria-pressed={session.snap} onclick={() => (session.snap = !session.snap)} aria-label="Snap" title="Snap"><Icon name="snap" /></button>
     </div>
     <div class="names">
       {#each tracks as n, i (n)}
@@ -588,7 +586,7 @@
           <button class="who" onclick={() => { session.styleFor = speaker?.id; session.tab = "style"; }} title={speakerName(session.doc, n)}>
             <Chip doc={session.doc} index={n} /><span class="cut">{n < 0 ? "None" : speakerName(session.doc, n)}</span>
           </button>
-          <button class="eye" aria-pressed={!hidden} onclick={() => session.toggleHidden(speaker?.id)} aria-label="Show on the video" title="Show on the video"><Icon name={hidden ? "hidden" : "eye"} /></button>
+          <button class="bare eye" aria-pressed={!hidden} onclick={() => session.toggleHidden(speaker?.id)} aria-label="Show on the video" title="Show on the video"><Icon name={hidden ? "hidden" : "eye"} /></button>
         </div>
       {/each}
     </div>
@@ -612,25 +610,21 @@
   .timeline { flex: none; margin: var(--gap); }
   header { padding-left: 6px; }
   .digits {
-    display: flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-small); background: var(--stage); border: 1px solid #352c50;
-    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.08); font-size: 17px; font-weight: 700; color: var(--digits);
-    text-shadow: 0 0 calc(8px * var(--glow)) rgb(255 107 51 / 0.65);
+    display: flex; align-items: center; height: 26px; padding: 0 12px; border-radius: var(--radius-small); background: var(--stage); border: 1px solid var(--tag-line);
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.8); font-size: 17px; font-weight: 700; color: var(--digits);
   }
-  .space { width: 10px; }
+  .space { width: 6px; }
   .zoom { width: 120px; }
   .body { display: flex; }
-  .tools { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: none; width: 40px; padding-top: 8px; background: var(--head); border-right: 1px solid var(--line); }
-  .tools .btn { width: 28px; height: 28px; }
+  .tools { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; width: 40px; padding-top: 8px; background: var(--head); border-right: 1px solid var(--line); }
   .names { position: relative; flex: none; width: 120px; background: var(--head); border-right: 1px solid var(--line); }
   .track { position: absolute; left: 0; right: 0; display: flex; align-items: center; border-top: 1px solid var(--line-2); }
-  .track button { border: 0; background: none; }
-  .who { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 0 0 8px; font-weight: 600; text-align: left; }
+  .who { border: 0; background: none; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px; font-weight: 600; text-align: left; }
   .who:hover { background: var(--line-2); }
-  .eye { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; color: var(--ink-3); }
-  .eye:hover, .eye[aria-pressed="false"] { color: var(--ink); }
+  .eye[aria-pressed="false"] { color: var(--ink); }
   .area { flex: 1; min-width: 0; position: relative; overflow: hidden; }
   canvas { display: block; touch-action: none; }
-  .playhead { position: absolute; left: 0; top: 10px; bottom: 0; width: 1px; background: var(--orange); box-shadow: 0 0 calc(5px * var(--glow)) var(--orange); pointer-events: none; }
-  .playhead svg { position: absolute; left: -7px; top: -10px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)); }
+  .playhead { position: absolute; left: 0; top: 10px; bottom: 0; width: 1px; background: var(--orange); pointer-events: none; }
+  .playhead svg { position: absolute; left: -7px; top: -10px; }
   .playhead path { fill: var(--orange); stroke: var(--orange-line); }
 </style>

@@ -11,7 +11,8 @@
   const show = (t: number | undefined) => (t === undefined ? "--:--:--" : formatShort(t, session.fps));
 </script>
 
-<section class="panel" aria-label="Mark a clip">
+<section class="panel">
+  <header><h2>Marks</h2></header>
   <div class="marks">
     <button class={["btn", { set: start !== undefined }]} onclick={() => session.markClip("in")} title="I"><span class="name"><Icon name="in" />In</span><span class="time">{show(start)}</span></button>
     <button class={["btn", { set: end !== undefined }]} disabled={session.markIn === null} onclick={() => session.markClip("out")} title="O"><span class="name"><Icon name="out" />Out</span><span class="time">{show(end)}</span></button>
@@ -19,11 +20,11 @@
 </section>
 
 <style>
-  .marks { flex: 1; display: flex; align-items: center; gap: 6px; padding: 7px; }
-  .btn { flex: 1; flex-direction: column; gap: 4px; height: 70px; }
+  .marks { flex: 1; display: flex; align-items: start; gap: 6px; padding: var(--inset-body); }
+  .btn { flex: 1; flex-direction: column; gap: 0; height: 52px; }
   .btn:disabled { opacity: 1; }
   .btn.set { border-color: var(--aqua); }
-  .name { display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--ink-2); }
-  .time { font-size: 17px; font-weight: 700; color: var(--ink-3); }
+  .name { display: flex; align-items: center; gap: 6px; font-weight: 400; color: var(--ink-2); }
+  .time { font-size: 14px; font-weight: 700; color: var(--ink-3); }
   .set .time { color: var(--ink); }
 </style>

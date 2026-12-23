@@ -15,6 +15,8 @@
 
   /** The value being edited, as `id:field`. */
   let editing = $state<string | null>(null);
+  // Of the list, with and without its scrollbar.
+  let outer = $state(0), inner = $state(0);
   const leave = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => e.key === "Enter" && !e.isComposing && e.currentTarget.blur();
   function enter(e: KeyboardEvent) {
     if (e.key !== "Enter" || e.target !== document.body || !clip) return;
@@ -41,8 +43,8 @@
     <button class="btn icon" disabled={!clip} onclick={() => session.removeClip()} aria-label="Remove clip" title="Remove clip (Delete)"><Icon name="trash" /></button>
     <button class="btn primary" disabled={!!app.job || !heard} title={heard ? undefined : "This video has no sound"} onclick={make}>Make subtitles</button>
   </header>
-  <div class="columns head"><span>Name</span><span>Notes</span><span>Start</span><span>Length</span><span></span></div>
-  <div class="list">
+  <div class="columns head" style:--bar="{outer - inner}px"><span>Name</span><span>Notes</span><span>Start</span><span>Length</span><span></span></div>
+  <div class="list" bind:offsetWidth={outer} bind:clientWidth={inner}>
     {#each clips as c, i (c.id)}
       <!-- The keyboard edits with Enter. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -57,16 +59,12 @@
         />
         <TimeField id={c.id} field="start" label="Start" bind:editing fps={session.fps} value={c.start} onset={(t) => setStart(c, t)} />
         <span class="dim">{formatLength(c.end - c.start)}</span>
-        <button class="btn icon play" onclick={() => session.playRange(c)} aria-label="Play clip" title="Play clip"><Icon name="play" /></button>
+        <button class="btn icon small" onclick={() => session.playRange(c)} aria-label="Play clip" title="Play clip"><Icon name="play" /></button>
       </div>
     {/each}
   </div>
 </section>
 
 <style>
-  .panel { --columns: minmax(0, 1fr) minmax(0, 2fr) 70px 56px 28px; }
-  .columns { column-gap: 16px; }
-  .list { flex: 1; min-height: 0; overflow-y: auto; }
-  .row { height: 46px; }
-  .play { width: 28px; height: 28px; }
+  .panel { --columns: minmax(0, 1fr) minmax(0, 2fr) 70px 56px 26px; }
 </style>

@@ -34,6 +34,8 @@
 
   /** The value being edited, as `id:field`. It ends when another line is selected. */
   let editing = $state<string | null>(null);
+  // Of the list, with and without its scrollbar.
+  let outer = $state(0), inner = $state(0);
   $effect(() => {
     if (editing && !editing.startsWith(`${session.lineId}:`)) editing = null;
   });
@@ -107,8 +109,8 @@
       <button class="btn primary" disabled={busy} onclick={() => session.makeSubtitles(session.unmade)}>Make subtitles</button>
     {/if}
   </header>
-  <div class="columns head"><span></span><span>Speaker</span><span>Japanese</span><span>Chinese</span><span>Start</span><span>End</span><span></span></div>
-  <div class="list" bind:this={list} bind:clientHeight={height} onscroll={(e) => (scroll = e.currentTarget.scrollTop)}>
+  <div class="columns head" style:--bar="{outer - inner}px"><span></span><span>Speaker</span><span>Japanese</span><span>Chinese</span><span>Start</span><span>End</span><span></span></div>
+  <div class="list" bind:offsetWidth={outer} bind:clientWidth={inner} bind:this={list} bind:clientHeight={height} onscroll={(e) => (scroll = e.currentTarget.scrollTop)}>
     <div style:height="{lines.length * ROW}px" style:position="relative">
       {#each visible as l, i (l.id)}
         {const selected = $derived(session.lineId === l.id)}
@@ -119,7 +121,7 @@
           class={["columns row", { selected, shown: shown.has(l.id) }]} data-line={l.id}
           style:top="{(first + i) * ROW}px" style:height="{ROW}px" onclick={() => pick(l)}
         >
-          <span class="dim">{first + i + 1}</span>
+          <span class="dim number">{first + i + 1}</span>
           <span class="who" ondblclick={() => (editing = `${l.id}:speaker`)}>
             <Chip doc={session.doc} index={who} /><span class="cut">{speakerName(session.doc, who)}</span>
             {#if editing === `${l.id}:speaker`}
@@ -157,23 +159,21 @@
 
 <style>
   .panel { --columns: 24px 96px minmax(0, 1fr) minmax(0, 1fr) 66px 66px 50px; }
-  .columns { column-gap: 12px; }
-  .list { flex: 1; min-height: 0; overflow-y: auto; }
   .row { position: absolute; left: 0; right: 0; }
   .row.selected { z-index: 1; }
   /* On screen right now. */
-  .row.shown { box-shadow: inset 3px 0 0 var(--orange); }
-  .who { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 500; }
+  .row.shown > .number { color: var(--now); font-weight: 700; }
+  .who { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
   .who select { position: absolute; inset: -6px 0; opacity: 0; width: 100%; }
-  .who:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 3px; }
-  .target { font-size: 14px; font-weight: 500; }
+  .who:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: var(--radius-small); }
+  .target { font-size: 14px; }
   .row > .cut { line-height: 34px; white-space: nowrap; }
   /* Grows over the rows below when there is more text than fits. */
   .editor { position: relative; height: 28px; margin-left: -9px; }
   textarea {
     position: absolute; inset: 0 0 auto; width: 100%; min-height: 28px; padding: 3px 8px; resize: none; field-sizing: content; overflow: hidden; display: block;
-    font-size: 14px; font-weight: 500; line-height: 20px; background: var(--well); border: 1px solid var(--violet); border-radius: 3px; box-shadow: var(--inset), var(--halo); user-select: text;
+    font-size: 14px; line-height: 20px; background: var(--well); border: 1px solid var(--violet); border-radius: var(--radius-small); box-shadow: var(--inset), var(--halo); user-select: text;
   }
   textarea:focus { outline: 0; }
-  .fast { justify-self: end; display: flex; align-items: center; gap: 4px; color: var(--warning); font-size: 12px; font-weight: 700; }
+  .fast { justify-self: end; display: flex; align-items: center; gap: 6px; color: var(--warning); font-size: 12px; font-weight: 600; }
 </style>

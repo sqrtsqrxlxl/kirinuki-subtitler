@@ -226,24 +226,24 @@
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
   header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; height: 47px; padding: 0 8px; }
-  .left, .right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .left, .right { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .right { justify-content: end; }
-  h1 { font-size: 15px; font-weight: 700; margin-left: 6px; }
-  .tabs { display: flex; gap: 2px; padding: 3px; border-radius: 7px; background: var(--well); border: 1px solid var(--line); box-shadow: var(--inset); }
-  .tabs button { height: 30px; padding: 0 20px; border: 0; border-radius: var(--radius-small); background: none; font-weight: 500; color: var(--ink-2); }
-  .tabs button:hover { color: var(--ink); }
-  .tabs button[aria-selected="true"] { font-weight: 700; color: var(--on-violet); background: var(--violet-fill); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), var(--btn-shadow), var(--violet-glow); }
+  h1 { font-size: 14px; font-weight: 700; margin-left: 6px; }
+  .tabs { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--line); box-shadow: var(--inset); }
+  .tabs button { height: 30px; padding: 0 20px; border: 0; border-radius: var(--radius-small); background: none; font-weight: 600; color: var(--ink-2); }
+  .tabs button:hover:not([aria-selected="true"]) { color: var(--ink); }
+  .tabs button[aria-selected="true"] { color: var(--on-violet); background: var(--violet); }
   .main { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--video), 100vw - 580px) var(--gap) minmax(0, 1fr); padding: 0 var(--gap); }
   /* The video keeps its shape; the panel under it takes what is left. */
   .column { display: grid; grid-template-rows: minmax(150px, calc(min(var(--video), 100vw - 580px) * 9 / 16 + 57px)) minmax(134px, 1fr); gap: var(--gap); min-height: 0; overflow: clip; overflow-clip-margin: 20px; }
-  .divider { cursor: col-resize; touch-action: none; border-radius: 3px; }
+  .divider { cursor: col-resize; touch-action: none; border-radius: var(--radius-small); }
   .divider:hover, .divider:active { background: var(--violet); }
-  .waiting { flex: 1; display: grid; gap: 14px; place-content: center; justify-items: center; }
-  .row { display: flex; gap: 8px; }
+  .waiting { flex: 1; display: grid; gap: 12px; place-content: center; justify-items: center; }
+  .row { display: flex; gap: 6px; }
   footer { flex: none; display: flex; align-items: center; gap: 20px; height: 26px; padding: 0 12px; background: var(--head); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
   footer > span:not(.file), footer > button { flex: none; }
   footer > span.grow:not(.file) { flex: 1 0 0; }
-  footer button { height: 20px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: 3px; background: none; }
+  footer button { height: 20px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-small); background: none; }
   footer button:hover { background: var(--line); color: var(--ink); }
   .file { flex: 0 1 auto; direction: rtl; text-align: left; }
   .state.failed { color: var(--warning); font-weight: 700; }

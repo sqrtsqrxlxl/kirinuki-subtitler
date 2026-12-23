@@ -87,9 +87,9 @@
   /* Over the empty middle of the main panel's header, clear of the tabs and the buttons. */
   .notice {
     position: fixed; left: 58%; top: 54px; transform: translateX(-50%); z-index: 30; max-width: min(600px, 90vw);
-    display: flex; align-items: center; gap: 8px; padding: 4px 5px 4px 13px;
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 16px;
     background: var(--panel); border: 1px solid var(--aqua-line); border-radius: var(--radius); box-shadow: var(--panel-shadow), inset 4px 0 0 var(--aqua);
   }
   .notice.bad { border-color: var(--orange-line); box-shadow: var(--panel-shadow), inset 4px 0 0 var(--orange); }
-  .notice span { flex: 1; white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; font-weight: 500; }
+  .notice span { flex: 1; white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; }
 </style>
