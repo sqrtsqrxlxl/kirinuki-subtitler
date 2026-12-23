@@ -65,7 +65,7 @@ async fn video_to_subtitles_to_video() {
     // A video without sound still opens and exports.
     let silent = tmp.path().join("silent.mp4");
     make(&ff, &["-f", "lavfi", "-i", "testsrc2=s=360x640:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p"], &silent);
-    let p = store.create(&silent).unwrap();
+    let p = store.create(&silent, &tmp.path().join("silent.subtitler")).unwrap();
     let dir = store.dir(&p.id).unwrap();
     let media = ffmpeg::prepare(&job, &silent, &dir, false).await.unwrap();
     assert!(!media.has_audio && media.direct);
