@@ -20,6 +20,12 @@ LM Studio. Enter it under Settings.
 Or choose "This computer" there: a free translation model, [Hy-MT3 7B](https://huggingface.co/tencent/Hy-MT3-7B-GGUF)
 (5.1 GB, downloaded on first use), best with an 8 GB graphics card.
 
+## Run it without installing
+
+Double-click `Start Subtitler.bat` in the top folder. The first time it downloads the
+helper programs and builds the app; after that it just starts it. After changing the
+code, run `npx tauri build --no-bundle` in this folder.
+
 ## How it is put together
 
 | Part | Where | Notes |
