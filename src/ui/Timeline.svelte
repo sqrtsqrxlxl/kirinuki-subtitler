@@ -25,19 +25,38 @@
   const cutting = $derived(session.tab === "clips");
   const tracks = $derived(cutting ? [] : speakerTracks);
 
-  // Tracks get lower when there are many or the window is small. The whole stays the same height on every screen.
+  // Tracks get lower when there are many or the window is small. Dragging the top edge changes the
+  // room for the sound; Clips, where the sound is the work, has a height of its own.
   const STRIP = 18, CLIPS_ROW = 44, TRACK = 44;
   let windowHeight = $state(innerHeight);
   const roomy = $derived(windowHeight >= 780);
-  const SOUND = $derived(roomy ? 104 : 72);
+  const SOUND = $derived(roomy ? 140 : 80);
   const LOWEST = $derived(roomy ? 262 : 214);
   const trackH = $derived(Math.round(Math.min(TRACK, Math.max(24, (Math.max(210, windowHeight - 570) - RULER - STRIP - SOUND) / speakerTracks.length))));
-  const HEIGHT = $derived(Math.max(LOWEST, RULER + STRIP + SOUND + speakerTracks.length * trackH));
+  /** What the panels above need, with the bars at the top and bottom of the window. */
+  const ABOVE = 128 + 290;
+  const highest = $derived(Math.max(LOWEST, windowHeight - ABOVE));
+  const usual = $derived(cutting ? windowHeight - ABOVE - 80 : RULER + STRIP + SOUND + speakerTracks.length * trackH);
+  const lowest = $derived(cutting ? LOWEST : Math.max(LOWEST, RULER + STRIP + 60 + speakerTracks.length * trackH));
+  let chosen = $state<{ clips?: number; lines?: number }>(JSON.parse(localStorage.timelineHeight ?? "{}"));
+  const HEIGHT = $derived(Math.round(Math.max(lowest, Math.min(highest, chosen[cutting ? "clips" : "lines"] ?? usual))));
+  let pulled = 0;
+  function resize(to: number | undefined) {
+    chosen[cutting ? "clips" : "lines"] = to && Math.max(lowest, Math.min(highest, to));
+    localStorage.timelineHeight = JSON.stringify(chosen);
+  }
+  function resizeKey(e: KeyboardEvent) {
+    const by = { ArrowUp: 20, ArrowDown: -20 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resize(HEIGHT + by);
+  }
   const CLIPS = $derived(cutting ? CLIPS_ROW : STRIP);
   const SOUND_Y = $derived(CLIPS_Y + CLIPS);
   const TRACKS_Y = $derived(HEIGHT - tracks.length * trackH);
   const soundH = $derived(TRACKS_Y - SOUND_Y);
-  const spectrumH = $derived(!spectrogram ? 0 : Math.round(cutting ? Math.max(64, soundH * 0.35) : soundH * 0.6));
+  const spectrumH = $derived(!spectrogram ? 0 : Math.round(soundH * 0.72));
   const waveH = $derived(soundH - spectrumH);
   const SPECTRUM_Y = $derived(SPECTROGRAM_ON_TOP ? SOUND_Y : SOUND_Y + waveH);
   const WAVE_Y = $derived(SPECTROGRAM_ON_TOP ? SOUND_Y + spectrumH : SOUND_Y);
@@ -99,12 +118,14 @@
   const palette = $derived.by(() => {
     void app.dark;
     if (!width) return null;
-    const names = ["font", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "silent", "loud", "tag", "tag-line", "tag-ink"] as const;
+    const names = ["font", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "sound-0", "sound-1", "sound-2", "sound-3", "sound-4", "sound-5", "tag", "tag-line", "tag-ink"] as const;
     return Object.fromEntries(names.map((n) => [n, colour(`--${n}`)])) as Record<(typeof names)[number], string>;
   });
   type Palette = NonNullable<typeof palette>;
 
-  const sound = $derived(palette && new Sound(session.id, ramp([palette.silent, palette.loud]), () => arrived++));
+  // As text, so that switching between light and dark, which share these colours, keeps the pictures.
+  const loudness = $derived(palette && [0, 1, 2, 3, 4, 5].map((i) => palette![`sound-${i}` as "sound-0"]).join());
+  const sound = $derived(!loudness ? null : new Sound(session.id, ramp(loudness.split(",")), () => arrived++));
 
   function rulerStep(): number {
     return [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * zoom >= 80) ?? 7200;
@@ -124,7 +145,7 @@
 
   interface Look extends Shades { text: string }
 
-  /** A clip or a line: a glossy block with a darker band on top and grips at both ends. */
+  /** A clip or a line: a flat block with a darker band on top and grips at both ends. Only a lifted one has a shadow. */
   function block(g: CanvasRenderingContext2D, c: Palette, r: { start: number; end: number }, y: number, height: number, look: Look, text: string, selected: boolean, lift = false) {
     // Far beyond the edges nothing shows, and huge shapes draw slowly.
     const a = Math.max(-20, x(r.start)), b = Math.min(width + 20, x(r.end));
@@ -134,10 +155,10 @@
       g.roundRect(a - grow, y - grow, wide + 2 * grow, height + 2 * grow, Math.min(4, wide / 2) + grow);
     };
     g.save();
-    if (wide > 5) {
-      g.shadowColor = lift ? "rgb(0 0 0 / 0.5)" : "rgb(0 0 0 / 0.28)";
-      g.shadowOffsetY = (lift ? 6 : 3) * devicePixelRatio;
-      g.shadowBlur = (lift ? 9 : 5) * devicePixelRatio;
+    if (lift) {
+      g.shadowColor = "rgb(0 0 0 / 0.5)";
+      g.shadowOffsetY = 6 * devicePixelRatio;
+      g.shadowBlur = 9 * devicePixelRatio;
     }
     g.fillStyle = look.fill;
     shape();
@@ -145,19 +166,8 @@
     g.restore();
     g.save();
     g.clip();
-    const gloss = g.createLinearGradient(0, y, 0, y + height);
-    gloss.addColorStop(0, "rgb(255 255 255 / 0.42)");
-    gloss.addColorStop(0.48, "rgb(255 255 255 / 0.06)");
-    gloss.addColorStop(0.481, "rgb(0 0 0 / 0)");
-    gloss.addColorStop(1, "rgb(0 0 0 / 0.1)");
-    g.fillStyle = gloss;
-    g.fillRect(a, y, wide, height);
     g.fillStyle = look.edge;
-    g.fillRect(a, y, wide, band + 1);
-    g.fillStyle = "rgb(255 255 255 / 0.45)";
-    g.fillRect(a, y + band + 1, wide, 1);
-    g.fillStyle = "rgb(0 0 0 / 0.22)";
-    g.fillRect(a, y + height - 2, wide, 1);
+    g.fillRect(a, y, wide, band);
     g.fillStyle = look.edge;
     if (wide > 26) {
       const [top, long] = [y + band + (height - band - height / 3) / 2, height / 3];
@@ -210,10 +220,22 @@
     strip(0, RULER, c.head);
     strip(CLIPS_Y, CLIPS, cutting ? c.panel : c.well);
     strip(SOUND_Y, soundH, c.well);
-    if (spectrumH) strip(SPECTRUM_Y, spectrumH, c.silent);
+    if (spectrumH) strip(SPECTRUM_Y, spectrumH, c["sound-0"]);
     for (let i = 0; i < tracks.length; i++) strip(TRACKS_Y + i * trackH, trackH, i % 2 ? c["panel-2"] : c.panel);
 
     if (spectrumH && session.media?.hasAudio) sound.drawSpectrogram(g, origin, zoom, session.duration, SPECTRUM_Y, width, spectrumH);
+
+    /** Mark the selected clip or line on the sound, where its edges can be pulled as well. */
+    const grasp = (r: { start: number; end: number }) => {
+      for (const [y, height, tone] of [[SPECTRUM_Y, spectrumH, "#fff"], [WAVE_Y, waveH, c.rim]] as const) {
+        g.fillStyle = tone;
+        g.globalAlpha = 0.07;
+        g.fillRect(x(r.start), y, reach(r), height);
+        g.globalAlpha = 0.7;
+        for (const t of [r.start, r.end]) g.fillRect(Math.round(x(t)), y, 1, height);
+      }
+      g.globalAlpha = 1;
+    };
 
     // Clips tint the sound under them, which is where they are cut.
     const { clips } = session.doc;
@@ -242,11 +264,11 @@
         g.beginPath();
         g.roundRect(x(clip.start), CLIPS_Y + 3, reach(clip), CLIPS - 6, 3);
         g.fill();
-        g.fillStyle = "rgb(255 255 255 / 0.45)";
-        g.fillRect(x(clip.start) + 1, CLIPS_Y + 3, Math.max(0, reach(clip) - 2), 1);
         g.globalAlpha = 1;
       }
     }
+    const cut = cutting && !landing && clips.find((i) => i.id === session.clipId);
+    if (cut) grasp(cut);
     const marking = drag?.kind === "new" ? [drag.from, drag.to] : session.markIn !== null ? [session.markIn, session.time] : null;
     if (marking) {
       const [from, to] = [Math.min(marking[0]!, marking[1]!), Math.max(marking[0]!, marking[1]!)];
@@ -263,13 +285,7 @@
       const row = rowOf.get(l.id)!;
       const selected = l.id === session.lineId;
       if (selected) {
-        // Its edges can be pulled on the sound as well.
-        g.fillStyle = c.rim;
-        g.globalAlpha = 0.07;
-        g.fillRect(x(l.start), SOUND_Y, reach(l), soundH);
-        g.globalAlpha = 0.6;
-        for (const t of [l.start, l.end]) g.fillRect(Math.round(x(t)), SOUND_Y, 1, soundH);
-        g.globalAlpha = 1;
+        grasp(l);
       }
       if (landing?.id !== l.id) block(g, c, l, lineY(row), lineH, speakerLook(tracks[row]!), wording(l), selected);
     }
@@ -553,6 +569,15 @@
   <button class="btn icon small" onclick={() => zoomBy(factor)} aria-label={name} title={name}><Icon name={icon} /></button>
 {/snippet}
 
+<!-- The gap above: a separator that can be moved is a control. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div
+  class="edge" role="separator" aria-label="Height of the timeline" aria-orientation="horizontal" aria-valuenow={HEIGHT} tabindex="0"
+  onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pulled = HEIGHT + e.clientY; }}
+  onpointermove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resize(pulled - e.clientY)}
+  ondblclick={() => resize(undefined)}
+  onkeydown={resizeKey}
+></div>
 <section class="panel timeline" aria-label="Timeline">
   <header>
     <span class="digits">{formatFrames(session.time, session.fps)}</span>
@@ -607,7 +632,9 @@
 </section>
 
 <style>
-  .timeline { flex: none; margin: var(--gap); }
+  .edge { flex: none; height: var(--gap); cursor: row-resize; touch-action: none; border-radius: var(--radius-small); }
+  .edge:hover, .edge:active { background: var(--violet); }
+  .timeline { flex: none; margin: 0 var(--gap) var(--gap); }
   header { padding-left: 6px; }
   .digits {
     display: flex; align-items: center; height: 26px; padding: 0 12px; border-radius: var(--radius-small); background: var(--stage); border: 1px solid var(--tag-line);

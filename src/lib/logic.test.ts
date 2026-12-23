@@ -142,7 +142,7 @@ test("overlapping subtitles stack, and one that moved up stays up", () => {
   expect(place([box(a), box(b, { left: 200 })], 1000).get("b")).toBe(870);
 });
 
-test("a spectrogram without colour is grey all the way, however its ends are written", () => {
+test("colours between two others are even steps, however the two are written", () => {
   const table = ramp(["#000", "#ffffff"]);
   for (let v = 0; v < 256; v++) expect([...table.subarray(v * 4, v * 4 + 4)]).toEqual([v, v, v, 255]);
 });

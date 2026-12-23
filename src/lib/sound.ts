@@ -5,7 +5,7 @@ export const SAMPLE_RATE = 16_000;
 /** Samples in one tile of raw sound. */
 export const SAMPLE_TILE = SAMPLE_RATE * 4;
 /** Spectrogram tiles are this many columns wide and rows high. */
-export const COLUMNS = 256, ROWS = 128;
+export const COLUMNS = 256, ROWS = 256;
 const FASTEST = 512, SLOWEST = 1 / 16;
 
 /** Keeps the most recently used tiles and fetches only what the latest view still wants. */
@@ -67,15 +67,17 @@ export class Sound {
   private samples: Tiles<Int16Array>;
 
   constructor(private id: string, private colours: Uint8ClampedArray, arrived: () => void) {
-    this.pictures = new Tiles(120, arrived);
+    this.pictures = new Tiles(160, arrived);
     this.samples = new Tiles(30, arrived);
   }
 
   /** Draw the spectrogram from `start` seconds at `zoom` pixels a second into a strip. */
   drawSpectrogram(g: CanvasRenderingContext2D, start: number, zoom: number, duration: number, y: number, width: number, height: number) {
     // One column per pixel or finer, in steps of two so that zooming reuses tiles.
-    const rate = Math.min(FASTEST, Math.max(SLOWEST, 2 ** Math.ceil(Math.log2(zoom))));
+    const rate = Math.min(FASTEST, Math.max(SLOWEST, 2 ** Math.ceil(Math.log2(zoom * devicePixelRatio))));
     const end = Math.min(duration, start + width / zoom);
+    // On whole pixels of the screen, so that no seams show between tiles.
+    const edge = (t: number) => Math.round((t - start) * zoom * devicePixelRatio) / devicePixelRatio;
     const wanted = new Map<string, () => Promise<HTMLCanvasElement>>();
     // Coarser tiles from an earlier zoom stand in until the sharp ones arrive.
     for (const r of [rate / 8, rate / 4, rate / 2, rate]) {
@@ -83,7 +85,8 @@ export class Sound {
       for (let i = Math.floor(start / span); i * span < end; i++) {
         const key = `${r}:${i}`;
         const tile = this.pictures.get(key);
-        if (tile) g.drawImage(tile, (i * span - start) * zoom, y, span * zoom, height);
+        const [from, to] = [edge(i * span), edge((i + 1) * span)];
+        if (tile) g.drawImage(tile, from, y, to - from, height);
         else if (r === rate) wanted.set(key, () => this.loadPicture(i, r));
       }
     }

@@ -138,6 +138,14 @@ try {
   doc = await saved(id);
   assert.equal(doc.clips.length, 2);
   assert.ok(Math.abs(doc.clips[1].start - 40) < 0.5 && Math.abs(doc.clips[1].end - 62) < 0.5, JSON.stringify(doc.clips));
+  const tall = () => js("return document.querySelector('canvas').getBoundingClientRect().height");
+  const edge = await js("const r = document.querySelector('.edge').getBoundingClientRect(); return { x: r.x + 300, y: r.y + 3 }");
+  const usual = await tall();
+  await drag(edge.x, edge.y, edge.x, edge.y + 40);
+  assert.equal(await tall(), usual - 40);
+  await drag(edge.x, edge.y + 40, edge.x, edge.y);
+  assert.equal(await tall(), usual);
+  await sleep(1500);
   await shot("2-clips");
   pass("clips can be marked by keyboard and by dragging");
 

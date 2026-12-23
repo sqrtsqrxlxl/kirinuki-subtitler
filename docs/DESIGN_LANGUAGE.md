@@ -28,8 +28,8 @@ The fonts of the subtitles themselves have nothing to do with any of this.
   orange, aqua, in that order.
 - **One typeface**, 400 to 700. No monospace, no capitals, no wide tracking. Numbers are tabular.
 - **Times are in frames**: `MM:SS:FF`, with hours when there are any and always in the big display.
-- **Quiet around the content.** Panels are raised off a darker ground and fields are sunken, but buttons,
-  headers and chips are flat. Only timeline clips, the orange button and Play have a gloss. No glow.
+- **Quiet around the content.** Panels are raised off a darker ground and fields are sunken, but all
+  else is flat: buttons, headers, chips and the blocks on the timeline. No gloss, no glow.
 - **Few sizes.** Space is 12 px inside panels and between groups, 6 px between controls. Corners are 6 px
   for panels and cards, 4 px for the rest. Buttons and fields are 30 px high, 26 px in headers and tool
   strips; the exceptions are Play (34) and In and Out (52). Text is 12, 13 or 14 px, and 17 for the
@@ -52,7 +52,9 @@ The fonts of the subtitles themselves have nothing to do with any of this.
 ## Timeline
 
 Ruler, clips, spectrogram, sound wave, then a 44 px track for each speaker. On Clips there are no
-tracks: the clips row is taller and the sound gets the room. Blocks have a gloss, a 5 px darker band
+tracks and the timeline is higher, because the sound is the work there. The spectrogram gets 72% of the
+room for the sound, in colour on black in both schemes. Dragging the top edge changes the height. Blocks
+are flat, with a 5 px darker band
 on top and a grip at each end. The selected one has a 2 px rim. While dragging, a dashed outline stays
 behind and a tag shows the change in frames. The playhead is a line with a triangle, never a square.
 

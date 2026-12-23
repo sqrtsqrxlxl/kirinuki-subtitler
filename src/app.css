@@ -14,7 +14,7 @@
   --ink: #221a3e; --ink-2: #5a4f7c; --ink-3: #6a5f90;
   --violet: #5b3fd4; --on-violet: #fff;
   --selected: #e4dafb;
-  --orange: #f5804f; --orange-fill: linear-gradient(#fa9468, #ee6e3c); --orange-line: #cc5a2c; --on-orange: #1a1030;
+  --orange: #f5804f; --orange-line: #cc5a2c; --on-orange: #1a1030;
   --warning: #b93400; --now: #b93400;
   --aqua: #5fdccb; --aqua-line: #1fa896; --on-aqua: #10201d;
   --btn: #ffffff; --btn-hover: #f5f1fb; --btn-pressed: #e9e2f6; --btn-line: #b9abdc;
@@ -24,10 +24,10 @@
   --halo: 0 0 0 3px rgb(91 63 212 / 0.14);
   /* The timeline */
   --wave: #9a8fc0; --wave-core: #3f3470; --rim: #221a3e; --ghost: rgb(34 26 62 / 0.55);
-  /* Spectrogram: plain grey, so that only loudness shows */
-  --silent: #fff; --loud: #000;
 
   /* ---- the same in both */
+  /* Spectrogram, silent to loud. Orange is the playhead's, so it stays out. */
+  --sound-0: #000000; --sound-1: #08222c; --sound-2: #0d5f66; --sound-3: #2fb58a; --sound-4: #f0e050; --sound-5: #ffffff;
   --stage: #07050d; --digits: #ff8a57; --tag: #0c0915; --tag-line: #51467a; --tag-ink: #f2eefb;
   color-scheme: light;
 }
@@ -38,7 +38,7 @@
   --ink: #f2eefb; --ink-2: #b4aad2; --ink-3: #948ab4;
   --violet: #9d85f0; --on-violet: #150f26;
   --selected: #32276a;
-  --orange: #ff6b33; --orange-fill: linear-gradient(#ff8d5c, #f5551b); --orange-line: #c2410c;
+  --orange: #ff6b33; --orange-line: #c2410c;
   --warning: #ff6b33; --now: #ff6b33;
   --aqua: #3be0cb; --aqua-line: #0b8272;
   --btn: #30284a; --btn-hover: #3a3158; --btn-pressed: #261f3c; --btn-line: #51467a;
@@ -47,7 +47,6 @@
   --panel-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 6px 16px rgb(0 0 0 / 0.5);
   --halo: 0 0 0 3px rgb(157 133 240 / 0.16);
   --wave: #6a5f92; --wave-core: #c4b9ea; --rim: #fff; --ghost: rgb(255 255 255 / 0.55);
-  --silent: #000; --loud: #fff;
   color-scheme: dark;
 }
 
@@ -67,7 +66,7 @@ h4 { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .grow { flex: 1; }
 .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-/* ---- buttons: flat, 30 px, and 26 px in headers and tool strips. Only the orange one is glossy. */
+/* ---- buttons: flat, 30 px, and 26 px in headers and tool strips. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 14px;
   background: var(--btn); border: 1px solid var(--btn-line); border-radius: var(--radius-small);
@@ -78,9 +77,9 @@ h4 { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .btn.icon.small, .panel > header .btn.icon { width: 26px; }
 .btn:hover:not(:disabled) { background: var(--btn-hover); }
 .btn:active:not(:disabled) { background: var(--btn-pressed); box-shadow: none; transform: translateY(1px); }
-.btn.primary { background: var(--orange-fill); border-color: var(--orange-line); color: var(--on-orange); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), var(--btn-shadow); }
-.btn.primary:hover:not(:disabled) { background: var(--orange-fill); filter: brightness(1.08); }
-.btn.primary:active:not(:disabled) { background: var(--orange-fill); filter: brightness(0.92); }
+.btn.primary { background: var(--orange); border-color: var(--orange-line); color: var(--on-orange); }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--orange), #ffffff 12%); }
+.btn.primary:active:not(:disabled) { background: color-mix(in srgb, var(--orange), #000000 10%); }
 .btn:disabled { opacity: 0.45; box-shadow: none; }
 
 /* An icon alone, until the mouse is on it. */

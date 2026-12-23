@@ -4,6 +4,19 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.8.3 — not released yet (a spectrogram to work with)
+
+### New features
+
+- **All** — The spectrogram is in colour and shows much more detail: voices get most of its height, and
+  quiet recordings are as clear as loud ones.
+- **All** — The top edge of the timeline can be dragged, with a separate height for Clips.
+
+### Changed
+
+- **01 Clips** — A higher timeline, most of it spectrogram, with the selected clip marked on the sound.
+- **All** — Timeline blocks and the orange buttons are flat, like everything else.
+
 ## v0.8.2 — not released yet (consistency)
 
 ### Changed
