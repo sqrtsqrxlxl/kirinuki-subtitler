@@ -136,6 +136,7 @@ test("overlapping subtitles stack, and one that moved up stays up", () => {
   expect(chain([a, b, c], [b, c])).toEqual([a, b, c]);
   expect([...place([box(a), box(b), box(c)], 1000)]).toEqual([["a", 870], ["b", 790], ["c", 870]]);
   expect([...place([box(a, { row: "top" }), box(b, { row: "top" }), box(c, { free: true })], 1000)]).toEqual([["a", 50], ["b", 130]]);
+  expect([...place([box(a, { row: "middle" }), box(b, { row: "middle" })], 1000)]).toEqual([["a", 460], ["b", 540]]);
   // Side by side there is room for both.
   expect(place([box(a), box(b, { left: 200 })], 1000).get("b")).toBe(870);
 });

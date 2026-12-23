@@ -32,7 +32,7 @@ export function place(boxes: readonly Box[], pictureHeight: number): Map<string,
       for (const p of there) {
         // Touching by less than a hair is rounding, not overlap.
         if (y + box.height <= p.y + 0.5 || y >= p.y + p.box.height - 0.5) continue;
-        y = box.row === "top" ? p.y + p.box.height : p.y - box.height;
+        y = box.row !== "bottom" ? p.y + p.box.height : p.y - box.height;
         moved = true;
       }
     }
