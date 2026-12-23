@@ -41,12 +41,14 @@ audiences, not just Chinese speakers.
 Important — this is coming up because I'm actively testing with a multi-speaker
 source video right now.
 
-The old Python app had a first version of this. The desktop app does not yet.
+Assigning by hand is in the desktop app since v0.5.0.
 
-- [ ] Distinguish between different speakers in a clip.
-- [ ] Support overlapping subtitles — two lines on screen at the same time when two
+- [ ] Sort lines to speakers automatically, to correct by hand. (Researched: Nemotron 3
+      Diarization; talked-over speech stays weak.)
+- [x] Distinguish between different speakers in a clip.
+- [x] Support overlapping subtitles — two lines on screen at the same time when two
       people talk over each other.
-- [ ] Each speaker gets their own consistent style (font/color) and consistent screen
+- [x] Each speaker gets their own consistent style (font/color) and consistent screen
       position, so the viewer can tell speakers apart at a glance without rereading.
 
 ---
@@ -62,6 +64,13 @@ Chinese users (and others) shouldn't have to read English to use this app.
       language without needing to touch anything else.
 - [ ] Pick the first non-English UI language (Chinese, presumably) and get it fully
       covered as the proof this system works.
+
+---
+
+## Interface redesign
+
+- [ ] New look, chosen from drawn options before any of it is built.
+- [ ] Undecided: split left and right, with video above the timeline on the left.
 
 ---
 

@@ -28,7 +28,6 @@
 
 <div class="panel">
   <div class="panel-body">
-    <p class="quiet">Mark the parts you want to keep, or skip this and subtitle the whole video. You can also drag along the clip strip on the timeline.</p>
     <div class="marks">
       <button class="btn" onclick={() => session.markClip("in")}>Clip starts here <kbd>I</kbd></button>
       <button class="btn" disabled={session.markIn === null} onclick={() => session.markClip("out")}>Clip ends here <kbd>O</kbd></button>

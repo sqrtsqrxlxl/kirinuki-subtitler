@@ -3,12 +3,17 @@ import type { CustomService, Doc, Format, Generated, Line, Media, Piece, Project
 
 export const api = {
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
-  createProject: (path: string) => invoke<Project>("create_project", { path }),
+  createProject: (path: string, file: string) => invoke<Project>("create_project", { path, file }),
+  openProject: (file: string) => invoke<Project>("open_project", { file }),
+  saveProjectAs: (id: string, file: string) => invoke<Project>("save_project_as", { id, file }),
   deleteProject: (id: string) => invoke<void>("delete_project", { id }),
   loadProject: (id: string) => invoke<Project>("load_project", { id }),
   relinkProject: (id: string, path: string) => invoke<Project>("relink_project", { id, path }),
   saveDoc: (id: string, doc: Doc) => invoke<void>("save_doc", { id, doc }),
   loadPeaks: async (id: string) => new Uint8Array(await invoke<ArrayBuffer>("load_peaks", { id })),
+  loadSpectrogram: async (id: string, first: number, columns: number, perSecond: number) =>
+    new Uint8Array(await invoke<ArrayBuffer>("load_spectrogram", { id, first, columns, perSecond })),
+  loadSamples: async (id: string, first: number, count: number) => new Int16Array(await invoke<ArrayBuffer>("load_samples", { id, first, count })),
   prepareMedia: (job: string, id: string, force: boolean) => invoke<Media>("prepare_media", { job, id, force }),
   makeSubtitles: (job: string, id: string, ranges: readonly Range[]) => invoke<Generated>("make_subtitles", { job, id, ranges }),
   translateLines: (job: string, lines: readonly Line[], wanted: string[]) =>

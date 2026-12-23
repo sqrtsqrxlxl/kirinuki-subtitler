@@ -1,12 +1,13 @@
 import { expect, test } from "vitest";
 import * as edit from "./edit";
 import { History } from "./history";
+import { chain, place, type Box } from "./layout";
 import { Saver, type SaveState } from "./saver";
 import { formatTime, parseTime } from "./time";
 import type { Doc, Line } from "./types";
 
 const line = (id: string, start: number, end: number, target = "", source = ""): Line => ({ id, start, end, target, source });
-const doc = (...lines: Line[]): Doc => ({ clips: [], lines, style: {} as Doc["style"] });
+const doc = (...lines: Line[]): Doc => ({ clips: [], lines, style: { size: 72, margin: 48, outlineColor: "#000000" } as Doc["style"], speakers: [] });
 
 test("times read back as written", () => {
   expect(formatTime(75.5)).toBe("01:15.50");
@@ -91,4 +92,36 @@ test("a failed save is kept and tried again", async () => {
   await saver.flush();
   expect(written).toEqual(["x"]);
   expect(states.at(-1)).toBe("saved");
+});
+
+test("speakers get their own rows and colours, and leave their lines behind", () => {
+  const d = edit.withSpeakers(doc(line("a", 0, 1)), 2);
+  expect(d.speakers.map((s) => s.style.margin)).toEqual([48, 138]);
+  expect(new Set(d.speakers.map((s) => s.color)).size).toBe(2);
+  const id = d.speakers[1]!.id;
+  const said = edit.updateLine(d, "a", { speaker: id });
+  expect(edit.styleOf(said, said.lines[0]!)).toBe(d.speakers[1]!.style);
+  const red = edit.recolorSpeaker(said, id, "#ff0000");
+  expect(red.speakers[1]!.style.outlineColor).toBe("#ff0000");
+  const gone = edit.removeSpeaker(said, id);
+  expect(edit.styleOf(gone, gone.lines[0]!)).toBe(gone.style);
+  expect(edit.withSpeakers(d, 99).speakers).toHaveLength(edit.MAX_SPEAKERS);
+});
+
+test("lines of different speakers may overlap when merging and adding", () => {
+  const by = (l: Line, speaker: string): Line => ({ ...l, speaker });
+  const d = doc(by(line("a1", 0, 2, "一"), "a"), by(line("b1", 1, 3, "二"), "b"), by(line("a2", 2.5, 4, "三"), "a"));
+  const merged = edit.mergeWithNext(d, "a1")!;
+  expect(merged.lines.map((l) => [l.id, l.end, l.target])).toEqual([["a1", 4, "一 三"], ["b1", 3, "二"]]);
+  expect(edit.insertLine(d, 0.5, 100, "a")!.doc.lines[1]).toMatchObject({ start: 0.5, end: 2.5, speaker: "a" });
+  expect(edit.splitLine(d, "a1", 1.5)!.doc.lines.map((l) => l.speaker)).toEqual(["a", "b", "a", "a"]);
+});
+
+test("overlapping subtitles stack, and one that moved up stays up", () => {
+  const [a, b, c] = [line("a", 0, 2), line("b", 1, 4), line("c", 3, 5)];
+  const box = (l: Line, more: Partial<Box> = {}): Box => ({ line: l, width: 100, height: 80, top: false, margin: 50, free: false, ...more });
+  // At 3.5 s only b and c show, but b still sits where a pushed it.
+  expect(chain([a, b, c], [b, c])).toEqual([a, b, c]);
+  expect([...place([box(a), box(b), box(c)], 1000)]).toEqual([["a", 870], ["b", 790], ["c", 870]]);
+  expect([...place([box(a, { top: true }), box(b, { top: true }), box(c, { free: true })], 1000)]).toEqual([["a", 50], ["b", 130]]);
 });

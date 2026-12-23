@@ -2,6 +2,8 @@
   --paper: #f5f1fb; --surface: #fff; --well: #171226; --ink: #221a3e; --ink-2: #6a5f8c; --hair: #d8cfea;
   --violet: #5b3fd4; --lilac: #cdb9f2; --lilac-soft: #eae2f8; --orange: #ff5c1f; --orange-ink: #b93400;
   --aqua: #35d9c0; --aqua-ink: #0e6b5e; --aqua-soft: #dff8f4; --on-orange: #221a3e;
+  /* Spectrogram, silent to loud */
+  --sound-0: #171226; --sound-1: #4a2fa8; --sound-2: #ff5c1f; --sound-3: #ffe9c9;
   --mono: "Cascadia Mono", Consolas, "Noto Sans Mono", monospace;
   --grot: "Helvetica Neue", Helvetica, Arial, "Microsoft YaHei UI", "Yu Gothic UI", "Noto Sans CJK SC", sans-serif;
   color-scheme: light;

@@ -21,6 +21,19 @@ pub struct Line {
     pub source: String,
     /// The translation shown on screen.
     pub target: String,
+    /// Id of who says it. Lines without one use the document's own style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
+    /// Where this one line goes, instead of where its style puts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<Pos>,
+}
+
+/// The middle of the text, as shares of the picture's width and height.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Pos {
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -35,6 +48,9 @@ pub struct Style {
     pub outline_width: f64,
     pub top: bool,
     pub margin: f64,
+    /// A free place in the picture, instead of `top` and `margin`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pos: Option<Pos>,
     /// Show the original line in smaller text under the translation.
     pub bilingual: bool,
 }
@@ -50,9 +66,20 @@ impl Default for Style {
             outline_width: 4.0,
             top: false,
             margin: 48.0,
+            pos: None,
             bilingual: false,
         }
     }
+}
+
+/// Someone who talks in the video. Each has a track in the timeline and a look of their own.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Speaker {
+    pub id: String,
+    pub name: String,
+    /// Marks them in the app; the subtitle's own colours are in `style`.
+    pub color: String,
+    pub style: Style,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -61,9 +88,16 @@ pub struct Doc {
     pub clips: Vec<Clip>,
     pub lines: Vec<Line>,
     pub style: Style,
+    pub speakers: Vec<Speaker>,
 }
 
 impl Doc {
+    /// Number of the line's speaker, and the style the line is drawn in.
+    pub fn style_of(&self, line: &Line) -> (Option<usize>, &Style) {
+        let i = line.speaker.as_ref().and_then(|id| self.speakers.iter().position(|s| s.id == *id));
+        (i, i.map_or(&self.style, |i| &self.speakers[i].style))
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         let bad = |start: f64, end: f64| !start.is_finite() || !end.is_finite() || start < 0.0 || end <= start;
         if self.lines.iter().any(|l| bad(l.start, l.end)) {

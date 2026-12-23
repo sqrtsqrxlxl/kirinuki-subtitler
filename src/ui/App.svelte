@@ -16,7 +16,6 @@
     try {
       const s = new Session(await api.loadProject(id));
       session = s;
-      void win.setTitle(`${s.name} - Subtitler`);
       await s.prepare();
     } catch (e) {
       app.fail(e);
@@ -39,6 +38,8 @@
     }
   }
 
+  $effect(() => void win.setTitle(session ? `${session.name} - Subtitler` : "Subtitler"));
+
   // Good news goes away by itself; problems stay until closed.
   $effect(() => {
     const shown = app.notice;
@@ -51,7 +52,6 @@
     if (!(await mayLeave())) return;
     session = null;
     app.notice = null;
-    void win.setTitle("Subtitler");
   }
 
   onMount(() => {
@@ -83,8 +83,8 @@
 
 <style>
   .notice {
-    position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 30; max-width: min(720px, 90vw);
-    display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 16px;
+    position: fixed; left: 50%; top: 3px; transform: translateX(-50%); z-index: 30; max-width: min(720px, 90vw);
+    display: flex; align-items: center; gap: 16px; padding: 3px 6px 3px 16px;
     background: var(--surface); border: 1px solid var(--ink); border-left: 6px solid var(--aqua);
   }
   .notice.bad { border-left-color: var(--orange); }

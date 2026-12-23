@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { app } from "../lib/app.svelte";
-  import { MIN_LINE, lineAt, updateLine } from "../lib/edit";
+  import { MAX_SPEAKERS, MIN_LINE, linesAt, speakerIndex, speakerName, updateLine } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
   import type { Line } from "../lib/types";
   import TimeField from "./TimeField.svelte";
@@ -9,7 +9,7 @@
   let { session }: { session: Session } = $props();
   const lines = $derived(session.doc.lines);
   const missing = $derived(lines.filter((l) => !l.target.trim() && l.source.trim()).map((l) => l.id));
-  const shown = $derived(lineAt(lines, session.time)?.id);
+  const shown = $derived(new Set(linesAt(lines, session.time).map((l) => l.id)));
 
   // Only the rows in view exist, so long videos stay quick to edit.
   const ROW = 92;
@@ -27,7 +27,7 @@
   }
   $effect(() => reveal(session.lineId));
   $effect(() => {
-    if (session.playing && !list?.contains(document.activeElement)) reveal(shown);
+    if (session.playing && !list?.contains(document.activeElement)) reveal([...shown].at(-1));
   });
 
   async function next(e: KeyboardEvent, l: Line) {
@@ -46,6 +46,13 @@
     const after = { ...l, [edge]: Math.min(t, session.duration) };
     if (after.end - after.start < MIN_LINE) return app.fail("A line must end after it starts.");
     session.edit(updateLine(session.doc, l.id, { [edge]: after[edge] }));
+  }
+
+  function setSpeaker(l: Line, select: HTMLSelectElement) {
+    if (session.lineId !== l.id) session.selectLine(l);
+    if (select.value === "new") session.assign(session.doc.speakers.length + 1);
+    else session.giveLine(l.id, select.value || undefined);
+    select.blur(); // so the number keys work again
   }
 
   /** Reading speed in characters a second; above this is hard to follow. */
@@ -75,13 +82,20 @@
           <!-- Clicking anywhere on a row selects it; the keyboard uses the arrow keys and the fields inside. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div
-            class={["line", { selected: session.lineId === l.id, shown: shown === l.id }]} data-line={l.id}
+            class={["line", { selected: session.lineId === l.id, shown: shown.has(l.id) }]} data-line={l.id}
             style:top="{(first + i) * ROW}px" style:height="{ROW}px"
             onclick={() => session.lineId !== l.id && session.selectLine(l)}
           >
             <div class="when">
               <TimeField label="Start" value={l.start} onset={(t) => setTime(l, "start", t)} />
               <TimeField label="End" value={l.end} onset={(t) => setTime(l, "end", t)} />
+              <span class="who" style:--speaker={session.doc.speakers[speakerIndex(session.doc, l)]?.color ?? "transparent"}>
+                <select value={l.speaker ?? ""} onchange={(e) => setSpeaker(l, e.currentTarget)} aria-label="Speaker">
+                  <option value="">No speaker</option>
+                  {#each session.doc.speakers as s, n (s.id)}<option value={s.id}>{n + 1} {speakerName(session.doc, n)}</option>{/each}
+                  {#if session.doc.speakers.length < MAX_SPEAKERS}<option value="new">New speaker</option>{/if}
+                </select>
+              </span>
               {#if tooFast(l)}<span class="fast" title="Too much text for the time it is on screen">Fast</span>{/if}
             </div>
             <div class="texts">
@@ -105,7 +119,6 @@
   {:else}
     <div class="panel-body">
       <p>No subtitles yet.</p>
-      <p class="quiet">Make them from the Clips step, or press New line to write one yourself.</p>
       <div><button class="btn" onclick={() => (session.tab = "clips")}>Go to Clips</button></div>
     </div>
   {/if}
@@ -118,8 +131,12 @@
   .line { position: absolute; left: 0; right: 0; display: flex; gap: 6px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--hair); border-left: 4px solid transparent; }
   .line.shown { border-left-color: var(--orange); }
   .line.selected { background: var(--aqua-soft); }
-  .when { display: grid; align-content: start; justify-items: start; }
-  .fast { font-size: 11px; font-weight: 700; color: var(--orange-ink); padding-left: 6px; }
+  .when { display: grid; grid-template-columns: auto auto; align-content: start; justify-items: start; column-gap: 6px; }
+  .who { grid-column: 1; border-left: 6px solid var(--speaker); margin-left: 6px; }
+  .who select { width: 104px; height: 24px; font-size: 12px; border: 1px solid transparent; background: transparent; text-overflow: ellipsis; }
+  .who select:hover { border-color: var(--hair); }
+  .who option { background: var(--surface); }
+  .fast { grid-column: 2; align-self: center; font-size: 11px; font-weight: 700; color: var(--orange-ink); padding-left: 6px; }
   .texts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   textarea, .source { width: 100%; background: transparent; border: 1px solid transparent; padding: 2px 6px; user-select: text; }
   textarea { resize: none; height: 48px; font-size: 15px; line-height: 21px; }

@@ -1,10 +1,11 @@
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { lineAt } from "../lib/edit";
+  import { linesAt, styleOf, updateLine, updateStyle } from "../lib/edit";
   import { emShare } from "../lib/fonts";
+  import { chain, place } from "../lib/layout";
   import type { Session } from "../lib/session.svelte";
   import { formatTime } from "../lib/time";
-  import type { Media } from "../lib/types";
+  import type { Line, Media, Pos, Style } from "../lib/types";
 
   let { session, media }: { session: Session; media: Media } = $props();
   let video: HTMLVideoElement;
@@ -20,11 +21,73 @@
 
   // Same layout units as the exported file: the short side is 1080.
   const unit = $derived(Math.min(w, h) / 1080);
-  const style = $derived(session.doc.style);
-  const line = $derived(lineAt(session.doc.lines, session.time));
-  const main = $derived(line?.target.trim() || (style.bilingual ? line?.source.trim() : ""));
-  const second = $derived(style.bilingual && line?.target.trim() ? line.source.trim() : "");
-  const share = $derived(emShare(style.font, style.bold));
+
+  // ---- subtitles
+
+  function texts(l: Line, style: Style): [string, string] {
+    const target = l.target.trim(), source = style.bilingual ? l.source.trim() : "";
+    return target ? [target, source] : [source, ""];
+  }
+  const shown = $derived(linesAt(session.doc.lines, session.time));
+  // Lines that already left the screen can still decide where the shown ones are. They are
+  // laid out too, but not visible.
+  const boxes = $derived(
+    chain(session.doc.lines, shown).flatMap((line) => {
+      const style = styleOf(session.doc, line);
+      const [main, second] = texts(line, style);
+      return main ? [{ line, style, main, second, pos: line.pos ?? style.pos, visible: shown.includes(line) }] : [];
+    }),
+  );
+  const elements: Record<string, HTMLElement | null> = $state({});
+  let tops = $state.raw(new Map<string, number>());
+  $effect(() => {
+    void w;
+    tops = place(
+      boxes.flatMap(({ line, style, pos }) => {
+        const el = elements[line.id];
+        return el ? [{ line, width: el.offsetWidth, height: el.offsetHeight, top: style.top, margin: style.margin * unit, free: !!pos }] : [];
+      }),
+      h,
+    );
+  });
+
+  const css = (style: Style, size: number) =>
+    `font-size:${size * unit * emShare(style.font, style.bold)}px;line-height:${size * unit}px;-webkit-text-stroke:${style.outlineWidth * 2 * unit}px ${style.outlineColor}`;
+
+  // Dragging a subtitle moves everything its speaker says; with Shift, only this line.
+  let drag: { line: Line; x: number; y: number; from: Pos; moved: boolean } | null = null;
+  let centred = $state(false);
+
+  function grab(e: PointerEvent, line: Line) {
+    if (e.button !== 0) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const box = el.getBoundingClientRect(), picture = el.parentElement!.getBoundingClientRect();
+    session.selectLine(line, false);
+    session.seal();
+    const from = { x: (box.left + box.width / 2 - picture.left) / w, y: (box.top + box.height / 2 - picture.top) / h };
+    drag = { line, x: e.clientX, y: e.clientY, from, moved: false };
+  }
+  function move(e: PointerEvent) {
+    if (!drag) return;
+    const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    const share = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+    const pos = { x: share(drag.from.x + dx / w), y: share(drag.from.y + dy / h) };
+    centred = Math.abs(pos.x - 0.5) * w < 6;
+    if (centred) pos.x = 0.5;
+    const { line } = drag;
+    const doc = line.pos || e.shiftKey ? updateLine(session.doc, line.id, { pos }) : updateStyle(session.doc, line.speaker, { pos });
+    session.edit(doc, `place:${line.id}`);
+  }
+  function drop() {
+    if (drag?.moved) session.seal();
+    drag = null;
+    centred = false;
+  }
+
+  // ---- playing
 
   $effect(() => {
     session.video = video;
@@ -49,9 +112,6 @@
     // The player can't show this file after all: make a copy that it can.
     await session.prepare(true);
   }
-
-  const css = (size: number) =>
-    `font-size:${size * unit * share}px;line-height:${size * unit}px;-webkit-text-stroke:${style.outlineWidth * 2 * unit}px ${style.outlineColor}`;
 </script>
 
 <section class="pane">
@@ -63,32 +123,39 @@
         {src}
         bind:volume
         preload="auto"
-        onclick={() => session.toggle()}
+        onclick={() => session.togglePause()}
         onplay={() => (session.playing = true)}
         onpause={() => (session.playing = false)}
         onloadedmetadata={() => (video.currentTime = session.time)}
         onerror={unplayable}
       ></video>
-      {#if main}
+      {#each boxes as { line, style, main, second, pos, visible } (line.id)}
+        <!-- The same can be done with the sliders in the Style step. -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          class="subtitle"
+          bind:this={elements[line.id]}
+          class={["subtitle", { free: pos, selected: line.id === session.lineId && !session.playing }]}
+          data-subtitle={visible ? line.id : undefined}
+          style:visibility={visible ? "visible" : "hidden"}
           style:color={style.color}
           style:font-family={JSON.stringify(style.font)}
           style:font-weight={style.bold ? "bold" : "normal"}
-          style:left="{w / 20}px"
-          style:right="{w / 20}px"
-          style:top={style.top ? `${style.margin * unit}px` : "auto"}
-          style:bottom={style.top ? "auto" : `${style.margin * unit}px`}
+          style:max-width="{w * 0.9}px"
+          style:left="{pos ? pos.x * w : w / 2}px"
+          style:top="{pos ? pos.y * h : (tops.get(line.id) ?? 0)}px"
+          onpointerdown={(e) => grab(e, line)} onpointermove={move} onpointerup={drop} onpointercancel={drop}
         >
-          <div style={css(style.size)}>{main}</div>
-          {#if second}<div style={css(Math.round(style.size * 0.6))}>{second}</div>{/if}
+          <div style={css(style, style.size)}>{main}</div>
+          {#if second}<div style={css(style, Math.round(style.size * 0.6))}>{second}</div>{/if}
         </div>
-      {/if}
+      {/each}
+      {#if centred}<div class="guide"></div>{/if}
     </div>
   </div>
   <div class="controls">
-    <button class="btn play" onclick={() => session.toggle()}>{session.playing ? "Pause" : "Play"}</button>
-    <span class="mono">{formatTime(session.time)} / {formatTime(media.duration, 0)}</span>
+    <button class="btn play" onclick={() => session.toggle()} title="Space">{session.playing ? "Stop" : "Play"}</button>
+    <button class="btn" disabled={!session.playing} onclick={() => session.togglePause()} title="Shift+Space">Pause</button>
+    <span class="mono">{formatTime(session.time)}</span>
     <span class="grow"></span>
     <label class="check quiet">Volume <input type="range" min="0" max="1" step="0.05" bind:value={volume} /></label>
   </div>
@@ -99,9 +166,17 @@
   .stage { flex: 1; min-height: 0; background: var(--well); display: grid; place-items: center; overflow: hidden; }
   .picture { position: relative; overflow: hidden; }
   video { width: 100%; height: 100%; display: block; object-fit: fill; }
-  .subtitle { position: absolute; text-align: center; pointer-events: none; text-wrap: balance; paint-order: stroke fill; -webkit-text-stroke-linejoin: round; stroke-linejoin: round; }
+  .subtitle {
+    position: absolute; width: max-content; transform: translateX(-50%); text-align: center; text-wrap: balance; cursor: move; touch-action: none;
+    paint-order: stroke fill; -webkit-text-stroke-linejoin: round; stroke-linejoin: round;
+  }
+  .subtitle.free { transform: translate(-50%, -50%); }
+  .subtitle:hover { outline: 1px dashed var(--aqua); }
+  .subtitle.selected { outline: 1px solid var(--aqua); }
   .subtitle div { white-space: pre-wrap; }
-  .controls { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--hair); }
-  .play { width: 76px; }
-  input[type="range"] { width: 90px; accent-color: var(--violet); }
+  .guide { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--aqua); pointer-events: none; }
+  .controls { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--hair); }
+  .play { width: 64px; }
+  .check { min-width: 0; }
+  input[type="range"] { width: 72px; min-width: 0; accent-color: var(--violet); }
 </style>

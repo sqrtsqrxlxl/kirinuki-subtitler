@@ -1,5 +1,5 @@
 // Every change to a document, as plain functions: old document in, new document out.
-import type { Clip, Doc, Line, Range } from "./types";
+import type { Clip, Doc, Line, Range, Speaker, Style } from "./types";
 
 export const MIN_LINE = 0.1;
 export const MIN_CLIP = 0.5;
@@ -22,12 +22,12 @@ export const addClip = (doc: Doc, clip: Clip): Doc => ({ ...doc, clips: byStart(
 export const removeClip = (doc: Doc, id: string): Doc => ({ ...doc, clips: doc.clips.filter((c) => c.id !== id) });
 export const removeLine = (doc: Doc, id: string): Doc => ({ ...doc, lines: doc.lines.filter((l) => l.id !== id) });
 
-/** A new empty line at `t`, up to 2 seconds long, that doesn't run into the next line. */
-export function insertLine(doc: Doc, t: number, duration: number): { doc: Doc; id: string } | null {
-  const next = doc.lines.find((l) => l.start > t);
+/** A new empty line at `t`, up to 2 seconds long, that doesn't run into the speaker's next line. */
+export function insertLine(doc: Doc, t: number, duration: number, speaker?: string): { doc: Doc; id: string } | null {
+  const next = doc.lines.find((l) => l.start > t && l.speaker === speaker);
   const end = Math.min(t + 2, next?.start ?? Infinity, duration);
   if (end - t < MIN_LINE) return null;
-  const line: Line = { id: newId(), start: t, end, source: "", target: "" };
+  const line: Line = { id: newId(), start: t, end, source: "", target: "", ...(speaker && { speaker }) };
   return { doc: { ...doc, lines: byStart([...doc.lines, line]) }, id: line.id };
 }
 
@@ -43,14 +43,16 @@ export function splitLine(doc: Doc, id: string, t: number, caret?: number): { do
   };
   const [target, target2] = cut(line.target, caret);
   const [source, source2] = cut(line.source);
-  const second: Line = { id: newId(), start: t, end: line.end, source: source2, target: target2 };
+  const second: Line = { ...line, id: newId(), start: t, source: source2, target: target2 };
   const lines = doc.lines.flatMap((l) => (l.id === id ? [{ ...l, end: t, source, target }, second] : [l]));
-  return { doc: { ...doc, lines }, id: second.id };
+  return { doc: { ...doc, lines: byStart(lines) }, id: second.id };
 }
 
+/** Join a line with the same speaker's next one. */
 export function mergeWithNext(doc: Doc, id: string): Doc | null {
   const i = doc.lines.findIndex((l) => l.id === id);
-  const [a, b] = [doc.lines[i], doc.lines[i + 1]];
+  const a = doc.lines[i];
+  const b = a && doc.lines.slice(i + 1).find((l) => l.speaker === a.speaker);
   if (!a || !b) return null;
   const merged: Line = {
     ...a,
@@ -58,7 +60,7 @@ export function mergeWithNext(doc: Doc, id: string): Doc | null {
     source: a.source + b.source,
     target: [a.target, b.target].filter(Boolean).join(" "),
   };
-  return { ...doc, lines: [...doc.lines.slice(0, i), merged, ...doc.lines.slice(i + 2)] };
+  return { ...doc, lines: doc.lines.flatMap((l) => (l === a ? [merged] : l === b ? [] : [l])) };
 }
 
 /** A line belongs to a range when its middle is inside it. */
@@ -75,7 +77,50 @@ export function fillTranslations(doc: Doc, texts: Record<string, string>): Doc {
   return { ...doc, lines: doc.lines.map((l) => (texts[l.id] ? { ...l, target: texts[l.id]! } : l)) };
 }
 
-/** The line on screen at `t`. Later lines win, as they are drawn on top. */
-export function lineAt(lines: readonly Line[], t: number): Line | undefined {
-  return lines.findLast((l) => l.start <= t && t < l.end);
+/** The lines on screen at `t`, in document order. */
+export const linesAt = (lines: readonly Line[], t: number) => lines.filter((l) => l.start <= t && t < l.end);
+
+// ---- speakers
+
+export const MAX_SPEAKERS = 9;
+/** Told apart easily next to each other, and dark enough to outline white text. */
+export const SPEAKER_COLORS = ["#5b3fd4", "#c8430a", "#0e7a6b", "#b3246f", "#7a6a00", "#8a4fae", "#8f2f22", "#3f7a1f", "#5e5570"] as const;
+
+/** Add speakers until there are `count`. Each gets a row of their own above the last, so two can talk at once. */
+export function withSpeakers(doc: Doc, count: number): Doc {
+  const speakers = [...doc.speakers];
+  while (speakers.length < Math.min(count, MAX_SPEAKERS)) {
+    const color = SPEAKER_COLORS.find((c) => !speakers.some((s) => s.color === c)) ?? SPEAKER_COLORS[0];
+    const row = speakers.length % 4;
+    const { pos: _, ...base } = doc.style;
+    const style: Style = { ...base, outlineColor: color, margin: base.margin + row * Math.round(base.size * 1.25) };
+    speakers.push({ id: newId(), name: "", color, style });
+  }
+  return speakers.length === doc.speakers.length ? doc : { ...doc, speakers };
+}
+
+export function updateSpeaker(doc: Doc, id: string, change: Partial<Speaker>): Doc {
+  return { ...doc, speakers: doc.speakers.map((s) => (s.id === id ? { ...s, ...change } : s)) };
+}
+
+/** The marking colour doubles as the outline until someone picks an outline of its own. */
+export function recolorSpeaker(doc: Doc, id: string, color: string): Doc {
+  const s = doc.speakers.find((x) => x.id === id);
+  if (!s) return doc;
+  return updateSpeaker(doc, id, { color, style: s.style.outlineColor === s.color ? { ...s.style, outlineColor: color } : s.style });
+}
+
+/** Their lines stay, without a speaker. */
+export function removeSpeaker(doc: Doc, id: string): Doc {
+  return { ...doc, speakers: doc.speakers.filter((s) => s.id !== id), lines: doc.lines.map((l) => (l.speaker === id ? { ...l, speaker: undefined } : l)) };
+}
+
+export const speakerIndex = (doc: Doc, line: Line) => doc.speakers.findIndex((s) => s.id === line.speaker);
+export const speakerName = (doc: Doc, i: number) => doc.speakers[i]?.name.trim() || (i < 0 ? "No speaker" : `Speaker ${i + 1}`);
+export const styleOf = (doc: Doc, line: Line): Style => doc.speakers[speakerIndex(doc, line)]?.style ?? doc.style;
+
+/** Change the style of one speaker, or of the lines that have none. */
+export function updateStyle(doc: Doc, speaker: string | undefined, change: Partial<Style>): Doc {
+  const s = doc.speakers.find((x) => x.id === speaker);
+  return s ? updateSpeaker(doc, s.id, { style: { ...s.style, ...change } }) : { ...doc, style: { ...doc.style, ...change } };
 }

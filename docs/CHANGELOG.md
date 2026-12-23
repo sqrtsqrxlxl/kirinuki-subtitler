@@ -4,6 +4,26 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.5.0 — not released yet (projects, timeline, speakers)
+
+### New features
+
+- **Home** — Videos are now Projects, each saved as a `.subtitler` file wherever you like.
+  "Save as" carries on in a new file. Projects from v0.4.0 still open.
+- **All** — Playback like Aegisub: Space plays, Space again goes back to where it started.
+  Also R for the line, Q W E D for half a second around it, arrows for 5 seconds.
+- **All** — Timeline zooms down to single frames and shows a spectrogram. Dragging shows a
+  shadow of where the block will land, and nothing changes until you let go.
+- **All** — Smaller video, with a divider to resize it.
+- **Subtitles / Style** — Up to 9 speakers, each with a track, colour, style and position.
+  Number keys give the selected line to a speaker. Subtitles can overlap and be dragged
+  anywhere on the video.
+- **Export** — ASS files have a style for each speaker.
+
+### Changed
+
+- **All** — Fewer explanations in the interface.
+
 ## v0.4.0 — not released yet (new desktop app)
 
 A complete rewrite as a Windows desktop app in Rust, replacing the Python web app, which is
@@ -17,10 +37,6 @@ archived. Entries below v0.4.0 are about the old app.
 - **Backend** — Transcription uses Haas-ja-v1.5 instead of faster-whisper.
 - **Settings** — Translate with a DeepSeek, OpenAI or Claude key, another compatible service,
   or for free with a model on this computer.
-
-### Not carried over yet
-
-- Speakers (from the `nightly` branch).
 
 ## v0.2.6 — 2026-07-11 (waveform reliability + repo tidy)
 

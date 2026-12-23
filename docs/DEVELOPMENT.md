@@ -32,6 +32,8 @@ PC's defaults alone, but needs rustup and the Visual Studio C++ build tools.
 | --- | --- | --- |
 | Window | `src/` | Svelte and TypeScript, shown in a Tauri window |
 | Document, undo, saving | `src/lib/session.svelte.ts` | the only owner of the open project; `edit.ts` holds the edits |
+| Timeline | `src/ui/Timeline.svelte` | drawn on a canvas; `lib/sound.ts` fetches spectrogram and sound in tiles |
+| Several subtitles at once | `src/lib/layout.ts` | same stacking rule as libass, so the preview matches the export |
 | Rust side | `src-tauri/src/lib.rs` | every command the window can call |
 | Video | `ffmpeg.rs`, `export.rs` | uses the graphics card's encoder when it works |
 | Speech | `speech.rs` | the model is the one constant `MODEL`; runs [CrispASR](https://github.com/CrispStrobe/CrispASR) as a separate program |
@@ -39,7 +41,11 @@ PC's defaults alone, but needs rustup and the Visual Studio C++ build tools.
 | Translation on this computer | `local.rs` | runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server only while translating; this model can't group words into lines, so rules in `translate.rs` do |
 | Model downloads | `download.rs` | fixed address and checksum, continues after an interruption |
 
-Projects, settings (including the API key, as plain text), the models and
+A project is a `.subtitler` file (JSON) wherever the user saved it. The app keeps a working
+folder for each in its data folder, with a `link.json` that points to the file. Projects from
+before 0.5 have a `project.json` there instead and still open; "Save as" turns them into files.
+
+Working folders, settings (including the API key, as plain text), the models and
 `log.txt` live in `%LOCALAPPDATA%\io.github.sqrtsqrxlxl.subtitler`.
 
 ## Work on it

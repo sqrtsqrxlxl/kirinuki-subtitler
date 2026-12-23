@@ -29,7 +29,7 @@ async fn translates_on_this_computer() {
     println!("{:?}", made.lines);
     assert!(made.problem.is_none() && made.lines.len() == 2 && made.lines.iter().all(|l| is_chinese(&l.target)));
 
-    let line = |id: &str, source: &str| Line { id: id.into(), start: 0.0, end: 1.0, source: source.into(), target: String::new() };
+    let line = |id: &str, source: &str| Line { id: id.into(), start: 0.0, end: 1.0, source: source.into(), target: String::new(), speaker: None, pos: None };
     let got = translate::translate_lines(&job, &llm, &[line("a", "もう無理、心臓もたないって"), line("b", "また明日ね")], &["b".into()]).await.unwrap();
     println!("{got:?}");
     assert!(got.len() == 1 && is_chinese(&got["b"]));

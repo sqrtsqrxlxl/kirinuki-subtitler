@@ -1,6 +1,6 @@
 //! Turning lines into SRT and ASS subtitle files.
 
-use crate::model::{Line, Range, Style};
+use crate::model::{Doc, Line, Range, Style};
 
 /// Lines inside `range`, with times counted from its start.
 pub fn within(lines: &[Line], range: Range) -> Vec<Line> {
@@ -34,14 +34,15 @@ fn split_time(t: f64, per_second: u64) -> (u64, u64, u64, u64) {
     (s / 3600, s / 60 % 60, s % 60, units % per_second)
 }
 
-pub fn srt(lines: &[Line], style: &Style) -> String {
+/// `doc` gives the styles and speakers; its own lines are not looked at.
+pub fn srt(lines: &[Line], doc: &Doc) -> String {
     let time = |t| {
         let (h, m, s, ms) = split_time(t, 1000);
         format!("{h:02}:{m:02}:{s:02},{ms:03}")
     };
     // The byte-order mark makes players on Chinese Windows read the file as UTF-8.
     let mut out = String::from("\u{feff}");
-    for (i, (line, (top, below))) in lines.iter().filter_map(|l| Some((l, texts(l, style)?))).enumerate() {
+    for (i, (line, (top, below))) in lines.iter().filter_map(|l| Some((l, texts(l, doc.style_of(l).1)?))).enumerate() {
         out += &format!("{}\r\n{} --> {}\r\n{}\r\n", i + 1, time(line.start), time(line.end), top.replace('\n', "\r\n"));
         if let Some(below) = below {
             out += &format!("{}\r\n", below.replace('\n', "\r\n"));
@@ -74,21 +75,9 @@ pub fn canvas(width: u32, height: u32) -> (u32, u32) {
 /// Size of the original text compared with the translation above it.
 const SECOND_LINE: f64 = 0.6;
 
-pub fn ass(lines: &[Line], style: &Style, width: u32, height: u32) -> String {
-    let (w, h) = canvas(width, height);
-    let time = |t| {
-        let (h, m, s, cs) = split_time(t, 100);
-        format!("{h}:{m:02}:{s:02}.{cs:02}")
-    };
-    let side = w / 20;
-    let mut out = format!(
-        "\u{feff}[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\n\
-         ScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
-         Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, \
-         Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, \
-         MarginR, MarginV, Encoding\n\
-         Style: Default,{font},{size},{color},{color},{outline},&H00000000,{bold},0,0,0,100,100,0,0,1,{ow},0,{align},{side},{side},{margin},1\n\n\
-         [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+fn ass_style(name: &str, style: &Style, side: u32) -> String {
+    format!(
+        "Style: {name},{font},{size},{color},{color},{outline},&H00000000,{bold},0,0,0,100,100,0,0,1,{ow},0,{align},{side},{side},{margin},1\n",
         font = style.font.replace([',', '\n'], " "),
         size = style.size,
         color = ass_color(&style.color),
@@ -97,14 +86,46 @@ pub fn ass(lines: &[Line], style: &Style, width: u32, height: u32) -> String {
         ow = style.outline_width,
         align = if style.top { 8 } else { 2 },
         margin = style.margin.round() as i64,
+    )
+}
+
+/// `doc` gives the styles and speakers; its own lines are not looked at.
+pub fn ass(lines: &[Line], doc: &Doc, width: u32, height: u32) -> String {
+    let (w, h) = canvas(width, height);
+    let time = |t: f64| {
+        // Rounded down, so a line that starts on a frame is there for that whole frame.
+        let (h, m, s, cs) = split_time((t * 100.0 + 1e-4).floor() / 100.0, 100);
+        format!("{h}:{m:02}:{s:02}.{cs:02}")
+    };
+    let side = w / 20;
+    // Numbered, because two speakers may share a name.
+    let plain = |s: &str| s.replace([',', '\n', '\r'], " ").trim().to_string();
+    let names: Vec<String> = doc.speakers.iter().enumerate().map(|(i, s)| format!("{} {}", i + 1, plain(&s.name)).trim().to_string()).collect();
+    let mut out = format!(
+        "\u{feff}[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\n\
+         ScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
+         Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, \
+         Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, \
+         MarginR, MarginV, Encoding\n",
     );
+    out += &ass_style("Default", &doc.style, side);
+    for (name, speaker) in names.iter().zip(&doc.speakers) {
+        out += &ass_style(name, &speaker.style, side);
+    }
+    out += "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
     for line in lines {
+        let (speaker, style) = doc.style_of(line);
         let Some((top, below)) = texts(line, style) else { continue };
-        let mut text = ass_text(top);
+        let mut text = String::new();
+        if let Some(p) = line.pos.or(style.pos) {
+            text += &format!("{{\\an5\\pos({:.0},{:.0})}}", p.x * w as f64, p.y * h as f64);
+        }
+        text += &ass_text(top);
         if let Some(below) = below {
             text += &format!("\\N{{\\fs{}}}{}", (style.size * SECOND_LINE).round(), ass_text(below));
         }
-        out += &format!("Dialogue: 0,{},{},Default,,0,0,0,,{text}\n", time(line.start), time(line.end));
+        let (style_name, name) = speaker.map_or(("Default", String::new()), |i| (names[i].as_str(), plain(&doc.speakers[i].name)));
+        out += &format!("Dialogue: 0,{},{},{style_name},{name},0,0,0,,{text}\n", time(line.start), time(line.end));
     }
     out
 }
@@ -112,17 +133,18 @@ pub fn ass(lines: &[Line], style: &Style, width: u32, height: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{Pos, Speaker};
 
     fn line(start: f64, end: f64, source: &str, target: &str) -> Line {
-        Line { id: "x".into(), start, end, source: source.into(), target: target.into() }
+        Line { id: "x".into(), start, end, source: source.into(), target: target.into(), speaker: None, pos: None }
     }
 
     #[test]
     fn times_round_without_overflowing() {
-        let out = srt(&[line(1.9996, 3599.9999, "", "好")], &Style::default());
+        let out = srt(&[line(1.9996, 3599.9999, "", "好")], &Doc::default());
         assert!(out.contains("00:00:02,000 --> 01:00:00,000"), "{out}");
-        let out = ass(&[line(1.996, 2.5, "", "好")], &Style::default(), 1920, 1080);
-        assert!(out.contains("0:00:02.00,0:00:02.50"), "{out}");
+        let out = ass(&[line(1.996, 2.5, "", "好")], &Doc::default(), 1920, 1080);
+        assert!(out.contains("0:00:01.99,0:00:02.50"), "{out}");
     }
 
     #[test]
@@ -136,16 +158,34 @@ mod tests {
     #[test]
     fn untranslated_lines_are_left_out_of_chinese_only_files() {
         let lines = [line(0.0, 1.0, "はい", ""), line(1.0, 2.0, "ええ", "对")];
-        let plain = srt(&lines, &Style::default());
+        let plain = srt(&lines, &Doc::default());
         assert!(!plain.contains("はい") && plain.contains("1\r\n00:00:01"));
-        let both = srt(&lines, &Style { bilingual: true, ..Style::default() });
+        let both = srt(&lines, &Doc { style: Style { bilingual: true, ..Style::default() }, ..Doc::default() });
         assert!(both.contains("はい") && both.contains("对\r\nええ"));
     }
 
     #[test]
     fn text_cannot_inject_formatting() {
-        let out = ass(&[line(0.0, 1.0, "", "{\\fs999}hi\nyo")], &Style::default(), 1080, 1920);
+        let out = ass(&[line(0.0, 1.0, "", "{\\fs999}hi\nyo")], &Doc::default(), 1080, 1920);
         assert!(out.contains("｛⧵fs999｝hi\\Nyo") && out.contains("PlayResX: 1080\nPlayResY: 1920"), "{out}");
+    }
+
+    #[test]
+    fn speakers_have_their_own_style_and_place() {
+        let speaker = |id: &str, name: &str, style| Speaker { id: id.into(), name: name.into(), color: "#000000".into(), style };
+        let doc = Doc {
+            speakers: vec![
+                speaker("a", "佐藤, A", Style { top: true, ..Style::default() }),
+                speaker("b", "", Style { pos: Some(Pos { x: 0.25, y: 0.5 }), ..Style::default() }),
+            ],
+            ..Doc::default()
+        };
+        let said = |by: &str, pos| Line { speaker: Some(by.into()), pos, ..line(0.0, 1.0, "", "好") };
+        let lines = [said("a", None), said("b", None), said("a", Some(Pos { x: 0.5, y: 0.1 })), said("gone", None)];
+        let out = ass(&lines, &doc, 1920, 1080);
+        assert!(out.contains("Style: 1 佐藤  A,Microsoft YaHei") && out.contains("Style: 2,"), "{out}");
+        assert!(out.contains(",1 佐藤  A,佐藤  A,0,0,0,,好") && out.contains(",2,,0,0,0,,{\\an5\\pos(480,540)}好"), "{out}");
+        assert!(out.contains("{\\an5\\pos(960,108)}好") && out.contains(",Default,,0,0,0,,好"), "{out}");
     }
 
     #[test]

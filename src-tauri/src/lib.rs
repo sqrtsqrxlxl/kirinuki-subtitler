@@ -10,6 +10,7 @@ mod log;
 pub mod model;
 pub mod peaks;
 pub mod server;
+pub mod spectrogram;
 pub mod speech;
 pub mod store;
 pub mod subtitles;
@@ -67,8 +68,18 @@ fn list_projects(state: State<App>) -> Answer<Vec<ProjectSummary>> {
 }
 
 #[tauri::command]
-fn create_project(state: State<App>, path: String) -> Answer<Project> {
-    state.store.create(Path::new(&path)).map_err(say)
+fn create_project(state: State<App>, path: String, file: String) -> Answer<Project> {
+    state.store.create(Path::new(&path), Path::new(&file)).map_err(say)
+}
+
+#[tauri::command]
+fn open_project(state: State<App>, file: String) -> Answer<Project> {
+    state.store.open(Path::new(&file)).map_err(say)
+}
+
+#[tauri::command]
+fn save_project_as(state: State<App>, id: String, file: String) -> Answer<Project> {
+    state.store.save_as(&id, Path::new(&file)).map_err(say)
 }
 
 #[tauri::command]
@@ -119,6 +130,19 @@ async fn prepare_media(app: AppHandle, state: State<'_, App>, job: String, id: S
 fn load_peaks(state: State<App>, id: String) -> Answer<Response> {
     let file = state.store.dir(&id).map_err(say)?.join("peaks.bin");
     Ok(Response::new(std::fs::read(file).unwrap_or_default()))
+}
+
+/// See `spectrogram::columns`.
+#[tauri::command]
+async fn load_spectrogram(state: State<'_, App>, id: String, first: u32, columns: u32, per_second: f64) -> Answer<Response> {
+    let wav = state.store.dir(&id).map_err(say)?.join("audio.wav");
+    tokio::task::spawn_blocking(move || spectrogram::columns(&wav, first, columns, per_second)).await.map_err(|e| e.to_string())?.map(Response::new).map_err(say)
+}
+
+#[tauri::command]
+async fn load_samples(state: State<'_, App>, id: String, first: u32, count: u32) -> Answer<Response> {
+    let wav = state.store.dir(&id).map_err(say)?.join("audio.wav");
+    spectrogram::samples(&wav, first, count).map(Response::new).map_err(say)
 }
 
 #[derive(Serialize)]
@@ -322,7 +346,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            list_projects, create_project, delete_project, load_project, relink_project, save_doc,
+            list_projects, create_project, open_project, save_project_as, load_spectrogram, load_samples, delete_project, load_project, relink_project, save_doc,
             prepare_media, load_peaks, make_subtitles, translate_lines, export_project, cancel_job,
             get_settings, save_translation, test_translation, list_fonts, log_path, log_problem
         ])

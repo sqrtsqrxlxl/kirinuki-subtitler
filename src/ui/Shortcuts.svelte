@@ -5,10 +5,11 @@
   onMount(() => dialog.showModal());
 
   const groups: [string, [string, string][]][] = [
-    ["Playing", [["Space", "Play or pause"], ["F8", "Play the selected line (also while typing)"], ["← →", "Back or forward 1 second, with Shift 5"], [", .", "One frame back or forward"]]],
+    ["Playing", [["Space", "Play; again to stop and go back to where it started"], ["Shift+Space", "Play or pause right here (also K)"], ["R", "Play the selected line (F8 also while typing)"], ["Q W", "Half a second before or after the line"], ["E D", "First or last half second of the line"], ["← →", "Back or forward 5 seconds, with Shift 1"], [", .", "One frame back or forward"]]],
     ["Clips", [["I", "Clip starts here"], ["O", "Clip ends here"]]],
     ["Subtitles", [["↑ ↓", "Previous or next line"], ["Enter", "While typing: go to the next line"], ["Shift+Enter", "While typing: line break"], ["Esc", "Stop typing"], ["[ ]", "Line starts or ends here"], ["N", "New line here"], ["Ctrl+Enter", "Split the line"], ["M", "Merge with the next line"], ["Delete", "Delete the line"]]],
-    ["Everywhere", [["Ctrl+Z", "Undo"], ["Ctrl+Y", "Redo"], ["Ctrl+Wheel", "Zoom the timeline"]]],
+    ["Speakers", [["1 to 9", "Give the line to that speaker"], ["0", "Take the speaker away"], ["Ctrl+1 to 9", "The same while typing"], ["Drag", "On the video: move that speaker's subtitles, with Shift only this line"]]],
+    ["Everywhere", [["Ctrl+Z", "Undo"], ["Ctrl+Y", "Redo"], ["Ctrl+Shift+S", "Save the project as another file"], ["Ctrl+Wheel", "Zoom the timeline, down to single frames"]]],
   ];
 </script>
 

@@ -32,7 +32,7 @@ async fn video_to_subtitles_to_video() {
     // Awkward on purpose: Japanese name with spaces and an apostrophe, odd size, Matroska.
     let mkv = tmp.path().join("配信 テスト's.mkv");
     make(&ff, &["-f", "lavfi", "-i", picture, "-i", &speech_file.to_string_lossy(), "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac"], &mkv);
-    let project = store.create(&mkv).unwrap();
+    let project = store.create(&mkv, &tmp.path().join("p.subtitler")).unwrap();
     let dir = store.dir(&project.id).unwrap();
     let media = ffmpeg::prepare(&job, &mkv, &dir, false).await.unwrap();
     assert!(media.has_audio && !media.direct && dir.join("preview.mp4").is_file() && dir.join("thumb.jpg").is_file(), "{media:?}");
@@ -56,7 +56,7 @@ async fn video_to_subtitles_to_video() {
         let files = export.run(&job, std::slice::from_ref(&piece)).await.unwrap();
         assert!(fs::metadata(&files[0]).unwrap().len() > 60, "{files:?}");
         if format == Format::Mp4 {
-            let again = store.create(&files[0]).unwrap();
+            let again = store.create(&files[0], &tmp.path().join("q.subtitler")).unwrap();
             let made = ffmpeg::prepare(&job, &files[0], &store.dir(&again.id).unwrap(), false).await.unwrap();
             assert!((made.duration - 4.0).abs() < 0.15 && made.direct && made.has_audio, "{made:?}");
         }

@@ -96,11 +96,14 @@ try {
   await until("tauri-driver", () => fetch(`${base}/status`).then(() => true, () => false));
   sid = (await wd("POST", "/session", { capabilities: { alwaysMatch: { "tauri:options": { application: appPath } } } })).sessionId;
   await wd("POST", `/session/${sid}/timeouts`, { script: 600_000 });
-  await until("home screen", () => bodyHas("Open a video"));
+  await until("home screen", () => bodyHas("New project"));
   await shot("1-home-empty");
 
-  await assert.rejects(invoke("create_project", { path: "/nope.mp4" }), /not found/);
-  const { id } = await invoke("create_project", { path: video });
+  // The system's file dialogs can't be driven from here, so these calls stand in for them.
+  const file = join(out, "..", "企画.subtitler"), copy = join(out, "..", "copy.subtitler");
+  rmSync(copy, { force: true });
+  await assert.rejects(invoke("create_project", { path: "/nope.mp4", file }), /not found/);
+  const { id } = await invoke("create_project", { path: video, file });
   await wd("POST", `/session/${sid}/refresh`, {});
   await until("project in the list", () => js("return !!document.querySelector('.project')"));
   await click("//button[contains(@class,'project')]");
@@ -113,7 +116,7 @@ try {
   await keys("i");
   await js("document.querySelector('canvas').scrollIntoView()");
   const box = await js("const r=document.querySelector('canvas').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width}");
-  await keys("\uE014", SHIFT); await keys(SHIFT, "\uE014"); await keys(SHIFT, "\uE014"); await keys(SHIFT, "\uE014"); await keys(SHIFT, "\uE014");
+  for (let i = 0; i < 5; i++) await keys("\uE014"); // 5 seconds each
   await keys("o");
   let doc = await saved(id);
   assert.equal(doc.clips.length, 1);
@@ -172,7 +175,7 @@ try {
   await button("2 Subtitles");
   doc = await saved(id);
   const l = doc.lines[0];
-  await drag(px(l.end) - 1, box.y + 150, px(l.end) - 1 - box.w * 0.004, box.y + 150);
+  await drag(px(l.end) - 1, box.y + 200, px(l.end) - 1 - box.w * 0.004, box.y + 200);
   let now = await saved(id);
   assert.ok(now.lines[0].end < l.end && now.lines[0].start === l.start, `${l.end} -> ${now.lines[0].end}`);
   await keys(CTRL, "z");
@@ -204,12 +207,85 @@ try {
   await keys(" ");
   await until("playing", async () => (await js("return document.querySelector('video').currentTime")) > t0 + 0.5, 15);
   await keys(" ");
+  await until("stopped", () => js("return document.querySelector('video').paused"));
+  await until("back at the start", async () => Math.abs((await js("return document.querySelector('video').currentTime")) - t0) < 0.05);
+  await keys(" ");
+  await until("playing", async () => (await js("return document.querySelector('video').currentTime")) > t0 + 0.5, 15);
+  await keys("k");
   await until("paused", () => js("return document.querySelector('video').paused"));
+  assert.ok((await js("return document.querySelector('video').currentTime")) > t0 + 0.4);
   await js("document.querySelector('video').currentTime = arguments[0]", 0);
   await click("(//div[@data-line])[2]");
+  await js("document.activeElement.blur()");
   await sleep(600);
   await shot("4-editing");
-  pass("playback works");
+  await keys("r");
+  await until("the line played", async () => js("return !document.querySelector('video').paused"));
+  const second = (await saved(id)).lines[1];
+  await until("the line stops by itself, at its start", async () => (await js("return document.querySelector('video').paused")) && Math.abs((await js("return document.querySelector('video').currentTime")) - second.start) < 0.05);
+  pass("playback goes back to where it started, and a line can be repeated");
+
+  // Speakers: by number key, by dragging to another track, and two on screen at once.
+  await keys("2");
+  doc = await saved(id);
+  assert.equal(doc.speakers.length, 2);
+  assert.equal(doc.lines[1].speaker, doc.speakers[1].id);
+  const geometry = () => js("const r=document.querySelector('canvas').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width}");
+  let area = await geometry();
+  const track = (n) => area.y + 180 + 30 * n + 15; // no speaker, 1, 2
+  const at = (l) => area.x + (((l.start + l.end) / 2) / dur) * area.w;
+  const before3 = doc.lines[2];
+  await drag(at(doc.lines[2]), track(0), at(doc.lines[2]), track(1));
+  doc = await saved(id);
+  assert.equal(doc.lines[2].speaker, doc.speakers[0].id);
+  assert.equal(doc.lines[2].start, before3.start, "changing track keeps the time");
+  // Halfway through a drag, the landing place shows and nothing has changed yet.
+  await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "m", parameters: { pointerType: "mouse" }, actions: [
+    { type: "pointerMove", x: Math.round(at(doc.lines[3])), y: Math.round(track(0)), duration: 0 }, { type: "pointerDown", button: 0 },
+    { type: "pointerMove", x: Math.round(at(doc.lines[3])) + 70, y: Math.round(track(2)), duration: 80 }] }] });
+  await sleep(200);
+  await shot("4a-dragging");
+  assert.deepEqual((await saved(id)).lines, doc.lines);
+  await wd("POST", `/session/${sid}/actions`, { actions: [{ type: "pointer", id: "m", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerUp", button: 0 }] }] });
+  assert.equal((await saved(id)).lines.find((x) => x.id === doc.lines[3].id).speaker, doc.speakers[1].id);
+  await keys(CTRL, "z");
+  // Pull the start of line 3 over line 2, so both are on screen.
+  const [two, three] = [doc.lines[1], doc.lines[2]];
+  await drag(area.x + (three.start / dur) * area.w + 1, track(1), area.x + ((two.start + (two.end - two.start) * 0.4) / dur) * area.w, track(1));
+  doc = await saved(id);
+  assert.ok(doc.lines[2].start < two.end - 0.1, "lines overlap");
+  await keys("\uE013"); await keys("\uE015"); // up and down again, to its new start
+  await sleep(500);
+  const onVideo = () => js("return [...document.querySelectorAll('[data-subtitle]')].map(e => { const r = e.getBoundingClientRect(); return { id: e.dataset.subtitle, x: r.x + r.width / 2, y: r.y + r.height / 2, top: r.top, bottom: r.bottom } })");
+  let both = await onVideo();
+  assert.equal(both.length, 2);
+  both.sort((a, b) => a.top - b.top);
+  assert.ok(both[0].bottom <= both[1].top + 1, `subtitles cover each other: ${JSON.stringify(both)}`);
+  await shot("4b-speakers");
+  // Move one speaker's subtitles by dragging on the picture, then one line alone.
+  const mine = both.find((b) => b.id === three.id);
+  await drag(mine.x, mine.y, mine.x - 60, mine.y - 90);
+  doc = await saved(id);
+  assert.ok(doc.speakers[0].style.pos.x < 0.45 && !doc.lines[2].pos, JSON.stringify(doc.speakers[0].style));
+  assert.ok(!doc.style.pos && !doc.speakers[1].style.pos);
+  await sleep(300);
+  both = await onVideo();
+  assert.ok(Math.abs(both.find((b) => b.id === three.id).x - (mine.x - 60)) < 2);
+  await click("//button[contains(@class,'chosen')]");
+  await until("the speaker's style", () => js("return [...document.querySelectorAll('input[name=pos]')].at(-1)?.checked"));
+  await sleep(300);
+  await shot("4c-speaker-style");
+  await button("Frames");
+  await sleep(1200);
+  await shot("4d-frames");
+  assert.equal(await js("return document.querySelector('.notice.bad')?.innerText ?? ''"), "");
+  const t1 = await js("return document.querySelector('video').currentTime");
+  await keys(".");
+  await sleep(200);
+  assert.ok(Math.abs((await js("return document.querySelector('video').currentTime")) - t1 - 1 / 30) < 0.02);
+  await button("Whole video");
+  await sleep(800);
+  pass("speakers have tracks, overlap on screen, and can be placed freely");
 
   await button("4 Export");
   await shot("5-export");
@@ -222,18 +298,29 @@ try {
   }
   const files = readdirSync(out).sort();
   assert.equal(files.length, 6, files.join());
+  const ass = readFileSync(join(out, files.find((f) => f.endsWith("1.ass"))), "utf8");
+  assert.ok(ass.includes("Style: 2,") && ass.includes("\\an5\\pos("), ass);
   assert.ok(readFileSync(join(out, files.find((f) => f.endsWith("1.srt"))), "utf8").includes("补上的译文"));
   await shot("6-exported");
   pass(`exported ${files.join(", ")}`);
 
-  await button("Videos");
+  await button("Projects");
   await until("home", () => js("return !!document.querySelector('.project')"));
   await sleep(400);
   await shot("7-home");
   await click("//button[contains(@class,'project')]");
   await until("reopened", () => js("return !!document.querySelector('canvas')"), 5);
   assert.ok(await until("lines shown", () => bodyHas("测试译文")).catch(() => js("return document.querySelectorAll('[data-line]').length > 0")));
-  pass("a project reopens at once with its work");
+  // The project is an ordinary file: a copy opens as a project of its own.
+  const saidBefore = (await saved(id)).lines;
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).doc.lines, saidBefore);
+  writeFileSync(copy, readFileSync(file));
+  const twin = await invoke("open_project", { file: copy });
+  assert.ok(twin.id !== id && twin.name === "copy");
+  assert.deepEqual(twin.doc.lines, saidBefore);
+  await invoke("delete_project", { id: twin.id });
+  assert.ok(existsSync(copy));
+  pass("a project reopens at once with its work, and its file can be copied");
 
   await click("//button[normalize-space(.)='Settings']");
   await sleep(200);
@@ -245,14 +332,14 @@ try {
     await click("//label[contains(.,'This computer')]");
     await sleep(300);
     await shot("9-local-settings");
-    await button("Save");
+    await click("//button[normalize-space(.)='Save']");
     await until("saved", () => bodyHas("Saved."));
     await button("Close");
     llm.close();
     await click("//button[normalize-space(.)='1 Clips']");
     await button("Whole video");
-    const at = await js("const r=document.querySelector('canvas').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width}");
-    await drag(at.x + (72 / dur) * at.w, at.y + 32, at.x + (100 / dur) * at.w, at.y + 32);
+    area = await geometry();
+    await drag(area.x + (72 / dur) * area.w, area.y + 32, area.x + (100 / dur) * area.w, area.y + 32);
     await button("Make subtitles for 1 clip");
     await until("local subtitles", () => bodyHas("Made "), 200);
     const made = (await saved(id)).lines.filter((l) => l.start > 70);

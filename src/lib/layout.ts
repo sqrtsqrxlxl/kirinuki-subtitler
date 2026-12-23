@@ -1,0 +1,43 @@
+// Where subtitles go when several are on screen, by the same rule as the exported video:
+// each keeps the place it got when it appeared, and a new one moves out of the way of
+// those already there. Lines with a free position stay exactly where they were put.
+import type { Line } from "./types";
+
+export interface Box { readonly line: Line; readonly width: number; readonly height: number; readonly top: boolean; readonly margin: number; readonly free: boolean }
+
+/** The lines whose places decide where `shown` go: everything that was on screen when each appeared, and so on back. */
+export function chain(lines: readonly Line[], shown: readonly Line[]): Line[] {
+  const needed = new Set(shown);
+  for (const l of needed) {
+    for (const other of lines) {
+      if (other.start > l.start) break;
+      if (other !== l && other.end > l.start && !needed.has(other) && comesBefore(lines, other, l)) needed.add(other);
+    }
+  }
+  return lines.filter((l) => needed.has(l));
+}
+
+const comesBefore = (lines: readonly Line[], a: Line, b: Line) => a.start < b.start || (a.start === b.start && lines.indexOf(a) < lines.indexOf(b));
+
+/** Top edge of each box, by line id. `boxes` in order of appearance; free ones are left out. */
+export function place(boxes: readonly Box[], pictureHeight: number): Map<string, number> {
+  const tops = new Map<string, number>();
+  const placed: { box: Box; y: number }[] = [];
+  for (const box of boxes) {
+    if (box.free) continue;
+    let y = box.top ? box.margin : pictureHeight - box.margin - box.height;
+    const there = placed.filter((p) => p.box.line.end > box.line.start);
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const p of there) {
+        // Touching by less than a hair is rounding, not overlap. All boxes are centred, so they always meet sideways.
+        if (y + box.height <= p.y + 0.5 || y >= p.y + p.box.height - 0.5) continue;
+        y = box.top ? p.y + p.box.height : p.y - box.height;
+        moved = true;
+      }
+    }
+    placed.push({ box, y });
+    tops.set(box.line.id, y);
+  }
+  return tops;
+}

@@ -81,10 +81,9 @@ impl Export<'_> {
             bail!("“{}” is outside the video.", piece.name);
         }
         let lines = subtitles::within(&self.doc.lines, range);
-        let style = &self.doc.style;
-        let ass = || subtitles::ass(&lines, style, self.media.width, self.media.height);
+        let ass = || subtitles::ass(&lines, self.doc, self.media.width, self.media.height);
         let text = match self.format {
-            Format::Srt => Some(("srt", subtitles::srt(&lines, style))),
+            Format::Srt => Some(("srt", subtitles::srt(&lines, self.doc))),
             Format::Ass => Some(("ass", ass())),
             Format::Mp4 => None,
         };

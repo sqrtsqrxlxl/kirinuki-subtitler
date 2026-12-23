@@ -236,6 +236,8 @@ fn to_lines(words: &[Word], groups: &[Group]) -> Vec<Line> {
             end: words[stop].end.max(words[g.first_word].start + 0.1),
             source: text(g.first_word, g.last_word),
             target: g.translation.trim().to_string(),
+            speaker: None,
+            pos: None,
         });
     }
     out
