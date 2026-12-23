@@ -17,7 +17,7 @@ mkdirSync(out, { recursive: true });
 if (shots) mkdirSync(shots, { recursive: true });
 
 // ---- stand-in translation service (OpenAI format)
-let requests = 0, breakNext = 0, keyOk = true;
+let asked = "", requests = 0, breakNext = 0, keyOk = true;
 const llm = createServer(async (req, res) => {
   let body = "";
   for await (const part of req) body += part;
@@ -25,6 +25,7 @@ const llm = createServer(async (req, res) => {
   const send = (status, value) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); };
   if (!keyOk) return send(401, { error: { message: "bad key" } });
   const text = JSON.parse(body).messages.at(-1).content;
+  asked = text;
   let answer;
   const words = text.match(/WORDS TO SUBTITLE \((\d+) to (\d+)\)/);
   if (words) {
@@ -157,6 +158,11 @@ try {
   keyOk = true;
   pass("a bad key is explained at once");
 
+  await button("Names");
+  await type("//dialog[@open]//textarea", "深夜ラジオ、ミナ（译名：美奈）");
+  await shot("2b-names");
+  await click("//dialog[@open]//button[@aria-label='Close']");
+  assert.equal((await saved(id)).about, "深夜ラジオ、ミナ（译名：美奈）");
   breakNext = 1;
   await button("Make subtitles");
   await until("progress", () => js("return !!document.querySelector('.job')"));
@@ -165,6 +171,7 @@ try {
   assert.ok(doc.lines.length > 3);
   assert.ok(doc.lines.every((l) => l.target && l.source && l.end > l.start && doc.clips.some((c) => l.start >= c.start - 0.01 && l.end <= c.end + 0.01)), JSON.stringify(doc.lines));
   assert.ok(doc.lines.every((l, i) => !i || l.start >= doc.lines[i - 1].end - 0.001), "lines overlap");
+  assert.ok(asked.includes("译名：美奈"), "the names were not sent along");
   await sleep(500);
   await shot("3-subtitles");
   pass(`real speech becomes ${doc.lines.length} timed lines, inside the clips, even after a faulty answer`);
@@ -445,26 +452,31 @@ try {
   assert.ok(existsSync(join(data, "log.txt")));
 
   // Once more with the model on this computer, when it is there to test with.
-  if (existsSync(join(data, "models/Hy-MT3-7B-Q4_K_M.gguf"))) {
+  const local = [["Hy-MT3 7B", "Hy-MT3-7B-Q4_K_M.gguf"], ["Gemma 4 12B", "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf"]].filter(([, f]) => existsSync(join(data, "models", f)));
+  for (const [n, [name]] of local.entries()) {
+    if (n) { await labelled("Settings"); await sleep(200); }
     await click("//label[contains(.,'This computer')]");
+    await click(`//label[contains(.,'${name}')]`);
     await sleep(300);
     await shot("9-local-settings");
     await click("//button[normalize-space(.)='Save']");
     await until("saved", () => js("return document.querySelector('dialog .result.ok')?.innerText === 'Saved'"));
     await labelled("Close");
-    llm.close();
+    assert.ok(await bodyHas(`${name}, this computer`));
+    if (n) await keys(CTRL, "z"); // the lines of the model before
     await tab("Clips");
     await zoom(0);
     area = await geometry();
-    await drag(area.x + (72 / dur) * area.w, area.y + 46, area.x + (100 / dur) * area.w, area.y + 46);
+    if (!n) await drag(area.x + (72 / dur) * area.w, area.y + 46, area.x + (100 / dur) * area.w, area.y + 46);
     await button("Make subtitles");
-    await until("local subtitles", () => bodyHas("Made "), 200);
+    await until("local subtitles", () => bodyHas("Made "), 240);
     const made = (await saved(id)).lines.filter((l) => l.start > 70);
     for (const l of made) console.log("->", l.source, l.target);
     assert.ok(made.length > 2 && made.every((l) => l.target && !l.target.includes("译文")));
     await sleep(500);
     await shot("10-local");
-    pass("subtitles can be made without any service");
+    await labelled("Close").catch(() => {});
+    pass(`subtitles can be made without any service: ${name}`);
   }
 } catch (e) {
   failed = true;

@@ -3,7 +3,7 @@
 //! The model is shown numbered words and answers with number ranges, so line
 //! times always come from the speech model and can't be made up.
 
-use crate::{job::{Job, CANCELLED}, llm::{Llm, LlmError}, log, model::{new_id, Line, Range, Word}};
+use crate::{job::{Job, CANCELLED}, llm::{Llm, LlmError, Skill}, log, model::{new_id, Line, Range, Word}};
 use anyhow::{bail, Result};
 use futures_util::{stream, StreamExt};
 use serde::{de::DeserializeOwned, Deserialize};
@@ -26,9 +26,14 @@ Return only a JSON object of this shape:
 Lines are in order and do not overlap. Together they cover every word to subtitle exactly once: the first line starts at the first number, each next line starts at the previous last_word + 1, and the last line ends at the last number.";
 
 const LINES_PROMPT: &str = "You subtitle Japanese videos in Simplified Chinese, for clips of live streams, games and talk shows.
-You get numbered Japanese subtitle lines in order. Translate the ones marked [translate] into natural, colloquial Simplified Chinese; the others are context. Keep the speaker's tone, add nothing that was not said, and keep each translation under 30 characters.
+You get numbered Japanese subtitle lines in order. Translate the ones marked [translate] into natural, colloquial Simplified Chinese; the others are context. Keep the speaker's tone and add nothing that was not said. The text comes from speech recognition: where a word is clearly misheard, translate what was meant. A sentence may run over several lines. Keep each translation under 30 characters.
 Return only a JSON object of this shape, with one entry for every marked line:
 {\"lines\": [{\"n\": 0, \"translation\": \"...\"}]}";
+
+/// What the user wrote about the video, to go before a question.
+fn background(about: &str) -> String {
+    if about.trim().is_empty() { String::new() } else { format!("ABOUT THE VIDEO (use these names, also where the transcript mishears them):\n{}\n\n", about.trim()) }
+}
 
 #[derive(Deserialize)]
 struct Answer<T> {
@@ -185,38 +190,65 @@ fn group_by_rules(words: &[Word], first: usize, last: usize) -> Vec<Group> {
     out.into_iter().map(|(a, b)| Group { first_word: a, last_word: b, translation: String::new() }).collect()
 }
 
-/// Translate with a model that takes text and gives text back, one subtitle per line.
+/// The numbered lines, with the wording Hy-MT3 was trained on for background information.
+fn plain_question(about: &str, lines: &[String]) -> String {
+    let numbered: String = lines.iter().enumerate().map(|(i, l)| format!("[{}] {l}\n", i + 1)).collect();
+    let (background, using) = if about.trim().is_empty() { (String::new(), "") } else { (format!("【背景信息】\n{}\n\n", about.trim()), "结合背景信息") };
+    format!(
+        "{background}请{using}将以下字幕翻译为简体中文。原文来自语音识别，可能有听错的字，请按本意翻译。\
+每行开头的编号必须原样保留，每个编号单独翻译成一行，不得合并、拆分或遗漏。只输出译文。\n\n【待翻译文本】\n{numbered}"
+    )
+}
+
+/// The translations of `count` numbered lines, or None unless each number is there once with some text.
+fn numbered_answer(text: &str, count: usize) -> Option<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let split = line.strip_prefix(['[', '［', '【']).and_then(|l| l.split_once([']', '］', '】']));
+        match split.and_then(|(n, rest)| Some((n.trim().parse::<usize>().ok()?, rest.trim()))) {
+            Some((n, rest)) if n == out.len() + 1 && !rest.is_empty() => out.push(rest.to_string()),
+            Some(_) => return None,
+            // A sentence before the first line is chatter; later it belongs to the line above.
+            None => if let Some(last) = out.last_mut() { *last = format!("{last} {line}") },
+        }
+    }
+    (out.len() == count).then_some(out)
+}
+
+/// Translate with a model that takes no instructions: numbered lines in, numbered lines out.
 /// Lines it could not do stay empty; the second value says why.
-async fn translate_plain(job: &Job, llm: &Llm, sources: &[&str]) -> Result<(Vec<String>, Option<String>)> {
-    const TOGETHER: usize = 12; // enough for context without losing count of the lines
-    let ask = |text: String| async move {
-        tokio::select! {
+async fn translate_plain(job: &Job, llm: &Llm, about: &str, sources: &[&str]) -> Result<(Vec<String>, Option<String>)> {
+    const TOGETHER: usize = 24; // more context makes better translations, but too much loses count
+    let flat: Vec<String> = sources.iter().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    let (mut out, mut problem) = (vec![String::new(); flat.len()], None);
+    // Even groups, so the last one isn't a single line without context.
+    let size = flat.len().div_ceil(flat.len().div_ceil(TOGETHER).max(1)).max(1);
+    let mut todo: Vec<(usize, usize)> = (0..flat.len()).step_by(size).map(|a| (a, (a + size).min(flat.len()))).rev().collect();
+    while let Some((a, b)) = todo.pop() {
+        job.report(a as f64 / flat.len() as f64, "Translating");
+        let question = plain_question(about, &flat[a..b]);
+        let answer = tokio::select! {
             _ = job.cancel.cancelled() => bail!(CANCELLED),
-            a = llm.ask("", &text) => Ok(a),
-        }
-    };
-    let (mut out, mut problem) = (Vec::new(), None);
-    for group in sources.chunks(TOGETHER) {
-        job.report(out.len() as f64 / sources.len() as f64, "Translating");
-        let flat: Vec<String> = group.iter().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
-        if let Ok(answer) = ask(flat.join("\n")).await? {
-            let got: Vec<String> = answer.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
-            if got.len() == flat.len() {
-                out.extend(got);
-                continue;
-            }
-            log::write(format!("{} lines came back for {}, asking one by one", got.len(), flat.len()));
-        }
-        for line in flat {
-            job.report(out.len() as f64 / sources.len() as f64, "Translating");
-            out.push(match ask(line).await? {
-                Ok(answer) => answer.split_whitespace().collect::<Vec<_>>().join(" "),
-                Err(e) => {
-                    log::write(format!("translation request failed: {e}"));
-                    problem = Some(e.message);
-                    String::new()
+            answer = llm.ask("", &question) => answer,
+        };
+        let why = match answer {
+            Ok(text) => match numbered_answer(&text, b - a) {
+                Some(good) => {
+                    out[a..b].clone_from_slice(&good);
+                    continue;
                 }
-            });
+                None => "The translation model gave an unusable answer.".to_string(),
+            },
+            Err(e) if e.fatal => return Err(e.into()),
+            Err(e) => e.message,
+        };
+        log::write(format!("{} lines translated together failed: {why}", b - a));
+        if b - a > 1 {
+            // Smaller groups are easier, and still give each other context.
+            let middle = a + (b - a) / 2;
+            todo.extend([(middle, b), (a, middle)]);
+        } else {
+            problem = Some(why);
         }
     }
     job.report(1.0, "Translating");
@@ -282,12 +314,14 @@ pub struct Outcome {
     pub problem: Option<String>,
 }
 
-pub async fn make_lines(job: &Job, llm: &Llm, words: &[Word], ranges: &[Range]) -> Result<Outcome> {
-    if llm.plain() {
+pub async fn make_lines(job: &Job, llm: &Llm, about: &str, words: &[Word], ranges: &[Range]) -> Result<Outcome> {
+    if llm.skill() != Skill::Words {
         let mut lines = lines_without_translation(words, ranges);
-        let sources: Vec<&str> = lines.iter().map(|l| l.source.as_str()).collect();
-        let (texts, problem) = translate_plain(job, llm, &sources).await?;
-        lines.iter_mut().zip(texts).for_each(|(l, t)| l.target = t);
+        let all: Vec<usize> = (0..lines.len()).collect();
+        let (texts, problem) = translate_marked(job, llm, about, &lines, &all).await?;
+        for (i, text) in texts {
+            lines[i].target = text;
+        }
         return Ok(Outcome { lines, problem });
     }
     let parts = chunks(words);
@@ -296,7 +330,7 @@ pub async fn make_lines(job: &Job, llm: &Llm, words: &[Word], ranges: &[Range]) 
     let answers: Vec<_> = stream::iter(parts.iter().copied().map(|(first, last)| {
         let finished = &finished;
         async move {
-            let question = segment_question(words, first, last);
+            let question = background(about) + &segment_question(words, first, last);
             let answer = ask_checked(job, llm, SEGMENT_PROMPT, &question, |text| {
                 let groups = parse::<Group>(text)?;
                 check_groups(&groups, first, last)?;
@@ -325,26 +359,34 @@ pub async fn make_lines(job: &Job, llm: &Llm, words: &[Word], ranges: &[Range]) 
 }
 
 /// Translate the lines whose ids are in `wanted`, keeping their timing. Returns id → text.
-pub async fn translate_lines(job: &Job, llm: &Llm, lines: &[Line], wanted: &[String]) -> Result<HashMap<String, String>> {
+pub async fn translate_lines(job: &Job, llm: &Llm, about: &str, lines: &[Line], wanted: &[String]) -> Result<HashMap<String, String>> {
     let mark: Vec<usize> = (0..lines.len()).filter(|&i| wanted.contains(&lines[i].id) && !lines[i].source.trim().is_empty()).collect();
     if mark.is_empty() {
         bail!("There is no original text to translate.");
     }
-    if llm.plain() {
-        let sources: Vec<&str> = mark.iter().map(|&i| lines[i].source.as_str()).collect();
-        let (texts, problem) = translate_plain(job, llm, &sources).await?;
-        let done: HashMap<_, _> = mark.iter().zip(texts).filter(|(_, t)| !t.is_empty()).map(|(&i, t)| (lines[i].id.clone(), t)).collect();
-        return match problem {
-            Some(why) if done.is_empty() => bail!(why),
-            _ => Ok(done),
-        };
+    match translate_marked(job, llm, about, lines, &mark).await? {
+        (done, Some(why)) if done.is_empty() => bail!(why),
+        (done, _) => Ok(done.into_iter().map(|(i, text)| (lines[i].id.clone(), text)).collect()),
     }
-    let mut out = HashMap::new();
-    let groups: Vec<&[usize]> = mark.chunks(40).collect();
+}
+
+/// Translate the lines at the places in `mark`. Returns place → text, without the ones that
+/// failed; the second value says why they did.
+async fn translate_marked(job: &Job, llm: &Llm, about: &str, lines: &[Line], mark: &[usize]) -> Result<(HashMap<usize, String>, Option<String>)> {
+    if llm.skill() == Skill::Numbers {
+        // The lines around them go along for context.
+        let near: Vec<usize> = (0..lines.len()).filter(|i| !lines[*i].source.trim().is_empty() && mark.iter().any(|m| m.abs_diff(*i) <= 3)).collect();
+        let sources: Vec<&str> = near.iter().map(|&i| lines[i].source.as_str()).collect();
+        let (texts, problem) = translate_plain(job, llm, about, &sources).await?;
+        return Ok((near.into_iter().zip(texts).filter(|(i, t)| !t.is_empty() && mark.contains(i)).collect(), problem));
+    }
+    let (mut out, mut problem) = (HashMap::new(), None);
+    let together = if llm.skill() == Skill::Lines { 24 } else { 40 };
+    let groups: Vec<&[usize]> = mark.chunks(together).collect();
     for (g, group) in groups.iter().enumerate() {
         job.report(g as f64 / groups.len() as f64, "Translating");
         let (from, to) = (group[0].saturating_sub(5), (group[group.len() - 1] + 6).min(lines.len()));
-        let mut listed = String::new();
+        let mut listed = background(about);
         for (i, l) in lines.iter().enumerate().take(to).skip(from) {
             if group.contains(&i) {
                 listed += &format!("{i} [translate]: {}\n", l.source);
@@ -359,11 +401,15 @@ pub async fn translate_lines(job: &Job, llm: &Llm, lines: &[Line], wanted: &[Str
                 None => Ok(got),
             }
         })
-        .await?;
-        out.extend(group.iter().map(|i| (lines[*i].id.clone(), answer[i].trim().to_string())));
+        .await;
+        match answer {
+            Ok(answer) => out.extend(group.iter().map(|i| (*i, answer[i].trim().to_string()))),
+            Err(e) if e.fatal => return Err(e.into()),
+            Err(e) => problem = Some(e.message),
+        }
     }
     job.report(1.0, "Translating");
-    Ok(out)
+    Ok((out, problem))
 }
 
 /// A transcript as untranslated lines.
@@ -405,6 +451,17 @@ mod tests {
         let got = parse::<Group>("Sure!\n```json\n{\"lines\":[{\"first_word\":0,\"last_word\":1,\"translation\":\"好\"}]}\n```").unwrap();
         assert_eq!(got, [group(0, 1, "好")]);
         assert!(parse::<Group>("no").is_err());
+    }
+
+    #[test]
+    fn numbered_answers_must_be_complete() {
+        let ask = plain_question("", &["はい".into(), "見て".into()]);
+        assert!(ask.ends_with("[1] はい\n[2] 見て\n") && !ask.contains("背景"));
+        assert!(plain_question(" 番組 ", &["はい".into()]).starts_with("【背景信息】\n番組\n\n请结合背景信息将"));
+        assert_eq!(numbered_answer("译文：\n[1] 好\n\n【2】看\n这里", 2).unwrap(), ["好", "看 这里"]);
+        for bad in ["[1] 好 看", "[1] 好\n[1] 看", "[2] 好\n[1] 看", "[1] 好\n[2]", "[1] 好\n[2] 看\n[3] 啊", "好\n看"] {
+            assert_eq!(numbered_answer(bad, 2), None, "{bad}");
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@
   import Cell from "./Cell.svelte";
   import Chip from "./Chip.svelte";
   import Icon from "./Icon.svelte";
+  import NamesButton from "./NamesButton.svelte";
   import TimeField from "./TimeField.svelte";
 
   let { session }: { session: Session } = $props();
@@ -103,6 +104,7 @@
     {#if lines.length}<button class="btn icon" disabled={busy || !session.media!.hasAudio} onclick={again} aria-label="Transcribe again" title="Transcribe again"><Icon name="wave" /></button>{/if}
     <button class="btn icon" onclick={() => session.addLine()} aria-label="New line" title="New line (N)"><Icon name="plus" /></button>
     <button class="btn icon" disabled={!session.line} onclick={() => session.deleteLine()} aria-label="Delete line" title="Delete line (Delete)"><Icon name="trash" /></button>
+    <NamesButton {session} />
     {#if lines.length || !session.media!.hasAudio}
       <button class="btn primary" disabled={busy || !missing.length} onclick={() => session.translate(missing)}>Translate</button>
     {:else}

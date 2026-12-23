@@ -16,8 +16,10 @@ Translation needs an API key: DeepSeek, OpenAI, Claude, or any other service tha
 speaks the OpenAI or Anthropic format, including one running on your own PC such as
 LM Studio. Enter it under Settings.
 
-Or choose "This computer" there: a free translation model, [Hy-MT3 7B](https://huggingface.co/tencent/Hy-MT3-7B-GGUF)
-(5.1 GB, downloaded on first use), best with an 8 GB graphics card.
+Or choose "This computer" there: a free translation model, downloaded on first use.
+[Hy-MT3 7B](https://huggingface.co/tencent/Hy-MT3-7B-GGUF) (5.1 GB) is the smallest,
+[Gemma 4 12B](https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF) (6.7 GB) suits an 8 GB graphics card, and
+[Hy-MT3 30B](https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF) (19.5 GB) needs 32 GB of memory.
 
 ## Run it without installing
 
@@ -38,7 +40,7 @@ PC's defaults alone, but needs rustup and the Visual Studio C++ build tools.
 | Video | `ffmpeg.rs`, `export.rs` | uses the graphics card's encoder when it works |
 | Speech | `speech.rs` | the model is the one constant `MODEL`; runs [CrispASR](https://github.com/CrispStrobe/CrispASR) as a separate program |
 | Translation | `llm.rs`, `translate.rs` | `llm.rs` picks the service and model; line times always come from the speech model |
-| Translation on this computer | `local.rs` | runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server only while translating; this model can't group words into lines, so rules in `translate.rs` do |
+| Translation on this computer | `local.rs` | runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server only while translating; `Skill` in `llm.rs` says how much each model can do, and rules in `translate.rs` do the rest |
 | Model downloads | `download.rs` | fixed address and checksum, continues after an interruption |
 
 A project is a `.subtitler` file (JSON) wherever the user saved it. The app keeps a working

@@ -96,7 +96,7 @@
 
   function keydown(e: KeyboardEvent) {
     // Enter and arrows belong to the Chinese input method while it is composing.
-    if (e.isComposing || e.keyCode === 229 || app.settingsOpen || help || !session.media) return;
+    if (e.isComposing || e.keyCode === 229 || document.querySelector("dialog[open]") || !session.media) return;
     const el = e.target as HTMLElement;
     const typing = el.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=color])");
     const key = e.key.toLowerCase();

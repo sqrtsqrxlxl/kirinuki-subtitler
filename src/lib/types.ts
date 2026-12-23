@@ -62,6 +62,8 @@ export interface Doc {
   readonly lines: readonly Line[];
   readonly style: Style;
   readonly speakers: readonly Speaker[];
+  /** The show and the names in it, for the translator. */
+  readonly about?: string;
 }
 
 export interface Project { id: string; name: string; videoPath: string; updatedMs: number; doc: Doc }
@@ -91,6 +93,8 @@ export interface ProjectSummary {
 }
 
 export type Provider = "deepseek" | "openai" | "anthropic" | "custom" | "local";
+/** The models for translating on this computer. */
+export type LocalModel = "hy-mt3-small" | "gemma4" | "hy-mt3-large";
 export interface CustomService { baseUrl: string; model: string; anthropic: boolean }
 export interface Settings {
   provider: Provider;
@@ -98,7 +102,9 @@ export interface Settings {
   custom: CustomService;
   exportDir: string;
   speechReady: boolean;
-  localReady: boolean;
+  local: LocalModel;
+  /** The local models that are already downloaded. */
+  localReady: LocalModel[];
   mediaUrl: string;
   version: string;
 }

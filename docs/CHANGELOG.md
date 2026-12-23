@@ -4,6 +4,21 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.8.5 — not released yet (better translation on this computer)
+
+### New features
+
+- **Settings** — Three models to translate with on this computer: Hy-MT3 7B as before, Gemma 4 12B for
+  graphics cards with 8 GB, and Hy-MT3 30B for PCs with 32 GB of memory.
+- **01 Clips, Subtitles** — "Names": a note in the project with the show and the names in it. Every
+  translator gets it, also the online ones.
+
+### Bug fixes
+
+- **Backend** — Translating on this computer lost the context: when the model joined two lines, every line
+  was translated on its own. Lines are numbered now, and a group that goes wrong is retried in halves.
+- **Backend** — When part of a translation fails, the lines that worked are kept.
+
 ## v0.8.4 — not released yet (scrolling, and opening projects)
 
 ### Bug fixes

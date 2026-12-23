@@ -163,15 +163,16 @@ struct Generated {
 
 /// Speech to translated subtitle lines. The window decides what to do with them.
 #[tauri::command]
-async fn make_subtitles(app: AppHandle, state: State<'_, App>, job: String, id: String, ranges: Vec<Range>) -> Answer<Generated> {
+async fn make_subtitles(app: AppHandle, state: State<'_, App>, job: String, id: String, ranges: Vec<Range>, about: String) -> Answer<Generated> {
     let store = state.store.clone();
     with_job(&app, &state, &job, |job| async move {
         let settings = store.settings();
         let mut start = 0.0;
         if settings.provider == Provider::Local {
-            if !local::MODEL.ready(store.root()) {
+            let model = settings.local.download();
+            if !model.ready(store.root()) {
                 start = 0.5;
-                local::MODEL.ensure(&job.part(0.0, start), store.root()).await?;
+                model.ensure(&job.part(0.0, start), store.root()).await?;
             }
         } else {
             // Find out about a bad key now, not after minutes of transcribing.
@@ -193,21 +194,21 @@ async fn make_subtitles(app: AppHandle, state: State<'_, App>, job: String, id: 
         }
         // Opened only now: a local model must not compete with the speech model for memory.
         let llm = Llm::open(&settings, &job.part(0.6, 0.6), store.root()).await?;
-        let made = translate::make_lines(&job.part(0.6, 1.0), &llm, &words, &ranges).await?;
+        let made = translate::make_lines(&job.part(0.6, 1.0), &llm, &about, &words, &ranges).await?;
         Ok(Generated { ranges, lines: made.lines, problem: made.problem })
     })
     .await
 }
 
 #[tauri::command]
-async fn translate_lines(app: AppHandle, state: State<'_, App>, job: String, lines: Vec<Line>, wanted: Vec<String>) -> Answer<HashMap<String, String>> {
+async fn translate_lines(app: AppHandle, state: State<'_, App>, job: String, lines: Vec<Line>, wanted: Vec<String>, about: String) -> Answer<HashMap<String, String>> {
     let store = state.store.clone();
     with_job(&app, &state, &job, |job| async move {
         let settings = store.settings();
-        let downloading = settings.provider == Provider::Local && !local::MODEL.ready(store.root());
+        let downloading = settings.provider == Provider::Local && !settings.local.download().ready(store.root());
         let split = if downloading { 0.7 } else { 0.0 };
         let llm = Llm::open(&settings, &job.part(0.0, split), store.root()).await?;
-        translate::translate_lines(&job.part(split, 1.0), &llm, &lines, &wanted).await
+        translate::translate_lines(&job.part(split, 1.0), &llm, &about, &lines, &wanted).await
     })
     .await
 }
@@ -245,7 +246,9 @@ struct SettingsView {
     custom: CustomService,
     export_dir: String,
     speech_ready: bool,
-    local_ready: bool,
+    local: local::Model,
+    /// The local models that are already downloaded.
+    local_ready: Vec<local::Model>,
     media_url: String,
     version: String,
 }
@@ -259,7 +262,8 @@ fn get_settings(app: AppHandle, state: State<App>) -> SettingsView {
         custom: s.custom,
         export_dir: s.export_dir,
         speech_ready: speech::MODEL.download.ready(state.store.root()),
-        local_ready: local::MODEL.ready(state.store.root()),
+        local: s.local,
+        local_ready: local::Model::ALL.into_iter().filter(|m| m.download().ready(state.store.root())).collect(),
         media_url: state.media_url.clone(),
         version: app.package_info().version.to_string(),
     }
@@ -267,12 +271,13 @@ fn get_settings(app: AppHandle, state: State<App>) -> SettingsView {
 
 /// `key` is None when the person left the saved key alone.
 #[tauri::command]
-fn save_translation(state: State<App>, provider: Provider, key: Option<String>, custom: CustomService) -> Answer<()> {
+fn save_translation(state: State<App>, provider: Provider, key: Option<String>, custom: CustomService, local: local::Model) -> Answer<()> {
     state
         .store
         .update_settings(|s| {
             s.provider = provider;
             s.custom = custom;
+            s.local = local;
             if let Some(key) = key {
                 s.keys.insert(provider, key.trim().to_string());
             }

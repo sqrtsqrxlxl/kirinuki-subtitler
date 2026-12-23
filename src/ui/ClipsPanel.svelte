@@ -6,6 +6,7 @@
   import type { Clip } from "../lib/types";
   import Cell from "./Cell.svelte";
   import Icon from "./Icon.svelte";
+  import NamesButton from "./NamesButton.svelte";
   import TimeField from "./TimeField.svelte";
 
   let { session }: { session: Session } = $props();
@@ -41,6 +42,7 @@
     <span class="grow"></span>
     <button class="btn icon" onclick={() => session.addClipHere()} aria-label="Add clip" title="Add clip"><Icon name="plus" /></button>
     <button class="btn icon" disabled={!clip} onclick={() => session.removeClip()} aria-label="Remove clip" title="Remove clip (Delete)"><Icon name="trash" /></button>
+    <NamesButton {session} />
     <button class="btn primary" disabled={!!app.job || !heard} title={heard ? undefined : "This video has no sound"} onclick={make}>Make subtitles</button>
   </header>
   <div class="columns head" style:--bar="{outer - inner}px"><span>Name</span><span>Notes</span><span>Start</span><span>Length</span><span></span></div>

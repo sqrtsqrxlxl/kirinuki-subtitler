@@ -364,7 +364,7 @@ export class Session {
       app.settingsOpen = true;
       return;
     }
-    const made = await app.run("subtitles", "Starting", (job) => api.makeSubtitles(job, this.id, ranges));
+    const made = await app.run("subtitles", "Starting", (job) => api.makeSubtitles(job, this.id, ranges, this.doc.about ?? ""));
     if (!made) return;
     this.seal();
     this.edit(edits.replaceLines(this.doc, made.ranges, made.lines));
@@ -378,7 +378,7 @@ export class Session {
   }
 
   async translate(wanted: string[]) {
-    const texts = await app.run("translate", "Translating", (job) => api.translateLines(job, this.doc.lines, wanted));
+    const texts = await app.run("translate", "Translating", (job) => api.translateLines(job, this.doc.lines, wanted, this.doc.about ?? ""));
     if (!texts) return;
     this.seal();
     this.edit(edits.fillTranslations(this.doc, texts));

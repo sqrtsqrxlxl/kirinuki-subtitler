@@ -3,13 +3,14 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import { SERVICES } from "../lib/services";
+  import { LOCAL_MODELS, SERVICES } from "../lib/services";
   import type { Provider } from "../lib/types";
   import Icon from "./Icon.svelte";
 
   const saved = app.settings!;
   let provider = $state<Provider>(saved.provider);
   let key = $state("");
+  let local = $state(saved.local);
   let custom = $state({ ...saved.custom });
   let busy = $state(false);
   let result = $state.raw<{ ok: boolean; text: string } | null>(null);
@@ -31,7 +32,7 @@
     busy = true;
     result = null;
     try {
-      await api.saveTranslation(provider, key.trim() ? key : null, custom);
+      await api.saveTranslation(provider, key.trim() ? key : null, custom, local);
       key = "";
       await app.reloadSettings();
       await api.testTranslation();
@@ -60,7 +61,7 @@
       {#each SERVICES as [id, name] (id)}
         <label class={["card", { selected: provider === id }]}>
           <input type="radio" bind:group={provider} value={id} onchange={() => (result = null)} /><span class="grow">{name}</span>
-          {#if id === "local" && !app.settings!.localReady}<span class="badge">5.1 GB</span>{:else if app.settings!.hasKey[id]}<Icon name="check" />{/if}
+          {#if app.settings!.hasKey[id]}<Icon name="check" />{/if}
         </label>
       {/each}
     </fieldset>
@@ -73,7 +74,18 @@
         <label class="check"><input type="radio" bind:group={custom.anthropic} value={true} />Anthropic format</label>
       </div>
     {/if}
-    {#if provider !== "local"}
+    {#if provider === "local"}
+      <fieldset>
+        <legend>Model</legend>
+        {#each LOCAL_MODELS as [id, name, size, memory] (id)}
+          <label class={["card", { selected: local === id }]}>
+            <input type="radio" bind:group={local} value={id} onchange={() => (result = null)} /><span class="grow">{name}</span>
+            {#if memory}<span class="badge">{memory}</span>{/if}
+            {#if app.settings!.localReady.includes(id)}<Icon name="check" />{:else}<span class="badge">{size}</span>{/if}
+          </label>
+        {/each}
+      </fieldset>
+    {:else}
       <label class="stack"><span>API key</span><input class="field" type="password" autocomplete="off" bind:value={key} oninput={pasted} placeholder={hasKey ? "••••••••••••••••" : ""} /></label>
     {/if}
 

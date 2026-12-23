@@ -192,6 +192,9 @@ pub struct Doc {
     pub lines: Vec<Line>,
     pub style: Style,
     pub speakers: Vec<Speaker>,
+    /// The show and the names in it, in the user's own words. The translator reads it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
 }
 
 impl Doc {

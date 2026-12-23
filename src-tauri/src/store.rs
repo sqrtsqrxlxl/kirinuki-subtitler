@@ -1,7 +1,7 @@
 //! Projects and settings on disk. Every write goes to a temporary file first and
 //! is then swapped in, so a crash can't leave half a project behind.
 
-use crate::model::{new_id, Doc, Media, Project};
+use crate::{local, model::{new_id, Doc, Media, Project}};
 use anyhow::{bail, Context, Result};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, sync::Mutex, time::SystemTime};
@@ -55,6 +55,8 @@ pub struct Settings {
     /// One key per service, so switching back and forth doesn't lose any.
     pub keys: HashMap<Provider, String>,
     pub custom: CustomService,
+    /// Used when the provider is Local.
+    pub local: local::Model,
     pub export_dir: String,
 }
 

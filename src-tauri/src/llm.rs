@@ -1,6 +1,6 @@
 //! Asking the translation service a question and getting text back.
 
-use crate::{job::Job, local::Server, store::{Provider, Settings}};
+use crate::{job::Job, local::{self, Server}, store::{Provider, Settings}};
 use anthropic::{
     types::beta::messages::{BetaFallbacksParam, BetaMessageParam, BetaStopReason, MessageCreateParams, BetaOutputConfig, BetaEffortLevel},
     CallError, Client,
@@ -46,7 +46,18 @@ fn from_status(name: &str, status: u16, detail: &str) -> LlmError {
 enum Service {
     OpenAi { http: reqwest::Client, url: String, key: String, extra: Value },
     Anthropic(Client),
-    Local { http: reqwest::Client, server: Server },
+    Local { http: reqwest::Client, server: Server, model: local::Model },
+}
+
+/// How much of the work can be left to the model.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Skill {
+    /// Numbered lines in, numbered lines out. No instructions, no JSON.
+    Numbers,
+    /// Follows instructions, but rules group the words into lines.
+    Lines,
+    /// Groups the words into lines as well.
+    Words,
 }
 
 pub struct Llm {
@@ -58,24 +69,23 @@ pub struct Llm {
 const TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_TOKENS: i64 = 16_000;
 
-/// Hy-MT3 only translates, and this is the wording its makers give for it.
-const LOCAL_PROMPT: &str = "将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\n";
-
 impl Llm {
     /// The service chosen in Settings, ready to use. For the local one that means starting it.
     pub async fn open(settings: &Settings, job: &Job, root: &Path) -> anyhow::Result<Self> {
         if settings.provider != Provider::Local {
             return Ok(Self::new(settings)?);
         }
-        let server = Server::start(job, root).await?;
+        let server = Server::start(job, root, settings.local).await?;
         // Slow computers need a while, and it is all local, so there is no connection to lose.
         let http = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(1800)).build()?;
-        Ok(Llm { name: "The translation model", model: "local".into(), service: Service::Local { http, server } })
+        Ok(Llm { name: "The translation model", model: "local".into(), service: Service::Local { http, server, model: settings.local } })
     }
 
-    /// Whether this only turns Japanese text into Chinese text and can't take instructions.
-    pub fn plain(&self) -> bool {
-        matches!(self.service, Service::Local { .. })
+    pub fn skill(&self) -> Skill {
+        match self.service {
+            Service::Local { model, .. } => model.skill(),
+            _ => Skill::Words,
+        }
     }
 
     /// Any other service than the local one.
@@ -124,11 +134,10 @@ impl Llm {
         match &self.service {
             Service::OpenAi { http, url, key, extra } => self.ask_openai(http, url, key, extra, system, user).await,
             Service::Anthropic(client) => self.ask_anthropic(client, system, user).await,
-            Service::Local { http, server } => {
-                let body = json!({
-                    "messages": [{"role": "user", "content": format!("{LOCAL_PROMPT}{user}")}],
-                    "temperature": 0.7, "top_p": 0.6, "top_k": 20, "repeat_penalty": 1.05, "max_tokens": 2048,
-                });
+            Service::Local { http, server, model } => {
+                let mut body = model.options();
+                body["messages"] = if system.is_empty() { json!([{"role": "user", "content": user}]) } else { json!([{"role": "system", "content": system}, {"role": "user", "content": user}]) };
+                body["max_tokens"] = json!(2048);
                 self.send_openai(http, &format!("{}/chat/completions", server.url), &server.key, body).await
             }
         }
@@ -153,7 +162,7 @@ impl Llm {
                 request = request.bearer_auth(key);
             }
             let response = request.send().await.map_err(|e| {
-                retry(if e.is_timeout() { format!("{} took too long to answer.", self.name) } else if self.plain() { "The translation model stopped. This computer may not have enough free memory.".into() } else { format!("{} could not be reached. Check your internet connection.", self.name) })
+                retry(if e.is_timeout() { format!("{} took too long to answer.", self.name) } else if matches!(self.service, Service::Local { .. }) { "The translation model stopped. This computer may not have enough free memory.".into() } else { format!("{} could not be reached. Check your internet connection.", self.name) })
             })?;
             let status = response.status().as_u16();
             let text = response.text().await.map_err(|_| retry(format!("The connection to {} was lost.", self.name)))?;
