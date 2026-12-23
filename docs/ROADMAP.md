@@ -69,8 +69,8 @@ Chinese users (and others) shouldn't have to read English to use this app.
 
 ## Interface redesign
 
-- [ ] New look, chosen from drawn options before any of it is built.
-- [ ] Undecided: split left and right, with video above the timeline on the left.
+- [x] New look, chosen from drawn options before any of it was built (v0.8.0).
+- [ ] Tune what still feels off: the font (trying Segoe UI) and the gaps between panels.
 
 ---
 

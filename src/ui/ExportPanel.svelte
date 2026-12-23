@@ -5,19 +5,14 @@
   import { app } from "../lib/app.svelte";
   import { linesIn } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
-  import { formatTime } from "../lib/time";
+  import { formatLength } from "../lib/time";
   import type { Format, Piece } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   let { session }: { session: Session } = $props();
   const clips = $derived(session.doc.clips);
-  let whole = $state(false);
-  let skipped = $state.raw<ReadonlySet<string>>(new Set());
-  let format = $state<Format>("mp4");
-  let folder = $state(app.settings!.exportDir);
-  let files = $state.raw<string[]>([]);
-
-  const everything = $derived(whole || clips.length === 0);
-  const chosen = $derived(clips.filter((c) => !skipped.has(c.id)));
+  const everything = $derived(session.exportWhole || clips.length === 0);
+  const chosen = $derived(clips.filter((c) => !session.exportSkipped.has(c.id)));
   const pieces = $derived<Piece[]>(
     everything
       ? [{ name: session.name, range: null }]
@@ -26,90 +21,77 @@
   const lines = $derived(everything ? session.doc.lines : linesIn(session.doc, chosen));
   const blank = $derived(lines.filter((l) => !l.target.trim()).length);
 
-  const formats: [Format, string, string][] = [
-    ["mp4", "Video with subtitles", "An MP4 with the subtitles drawn into the picture"],
-    ["srt", "SRT file", "Subtitles only, works in most players and editors"],
-    ["ass", "ASS file", "Subtitles only, keeps your font and colours"],
-  ];
-
-  async function chooseFolder(): Promise<boolean> {
-    const dir = await pickFolder({ directory: true, title: "Save to", defaultPath: folder || undefined });
-    if (dir) folder = dir;
-    return !!dir;
-  }
+  const formats: [Format, string][] = [["mp4", "Video with subtitles"], ["srt", "Subtitles only"], ["ass", "Subtitles with styles"]];
 
   async function run() {
-    if (!folder && !(await chooseFolder())) return;
-    const made = await app.run("export", "Exporting", (job) => api.exportProject(job, session.id, session.doc, format, pieces, folder));
-    if (made) {
-      files = made;
-      void app.reloadSettings();
+    if (!session.exportFolder) {
+      const dir = await pickFolder({ directory: true, title: "Save to" });
+      if (!dir) return;
+      session.exportFolder = dir;
     }
+    const made = await app.run("export", "Exporting", (job) => api.exportProject(job, session.id, session.doc, session.exportFormat, pieces, session.exportFolder));
+    if (!made) return;
+    app.tell(`Exported ${made.length === 1 ? made[0]!.split(/[\\/]/).pop() : `${made.length} files`}`, { name: "Show in folder", run: () => void revealItemInDir(made[0]!).catch((e) => app.fail(e)) });
+    void app.reloadSettings();
   }
 
   function toggle(id: string) {
-    const next = new Set(skipped);
+    const next = new Set(session.exportSkipped);
     if (!next.delete(id)) next.add(id);
-    skipped = next;
+    session.exportSkipped = next;
   }
-  const baseName = (p: string) => p.split(/[\\/]/).pop();
 </script>
 
-<div class="panel">
-  <div class="panel-body">
-    {#if clips.length}
-      <fieldset>
-        <legend class="eyebrow">What to export</legend>
-        <label class="check"><input type="radio" bind:group={whole} value={false} />Clips</label>
-        {#if !whole}
-          <div class="clips">
-            {#each clips as c, i (c.id)}
-              <label class="check">
-                <input type="checkbox" checked={!skipped.has(c.id)} onchange={() => toggle(c.id)} />
-                <span class="grow">{c.title || `Clip ${i + 1}`}</span><span class="mono quiet">{formatTime(c.end - c.start)}</span>
-              </label>
-            {/each}
-          </div>
-        {/if}
-        <label class="check"><input type="radio" bind:group={whole} value={true} />The whole video</label>
-      </fieldset>
-    {/if}
-    <fieldset>
-      <legend class="eyebrow">File type</legend>
-      {#each formats as [id, name, what] (id)}
-        <label class="check top"><input type="radio" bind:group={format} value={id} /><span>{name}<br /><span class="quiet">{what}</span></span></label>
-      {/each}
-    </fieldset>
-    <div class="stack-div">
-      <span class="eyebrow">Save to</span>
-      <div class="row"><span class="folder" title={folder}>{folder || "No folder chosen yet"}</span><button class="btn" onclick={chooseFolder}>Choose</button></div>
-    </div>
-    {#if files.length}
-      <div class="done">
-        <strong>Exported</strong>
-        {#each files as f (f)}
-          <div class="row"><span class="folder" title={f}>{baseName(f)}</span><button class="btn" onclick={() => revealItemInDir(f).catch((e) => app.fail(e))}>Show in folder</button></div>
+{#snippet card(group: string, chosen: boolean, name: string, fact: string, onpick: () => void)}
+  <label class={["card", { chosen }]}><input type="radio" name={group} checked={chosen} onchange={onpick} /><span class="grow">{name}</span><span class="fact">{fact}</span></label>
+{/snippet}
+
+<section class="panel main">
+  <header><h2>Export</h2></header>
+  <div class="halves">
+    <div role="radiogroup" aria-labelledby="what">
+      <h3 id="what">Export</h3>
+      {@render card("what", everything, "Whole video", formatLength(session.duration), () => (session.exportWhole = true))}
+      {#if clips.length}
+        {@render card("what", !everything, "Clips", `${chosen.length} of ${clips.length}`, () => (session.exportWhole = false))}
+        {#each clips as c, i (c.id)}
+          <label class="clip">
+            <input type="checkbox" disabled={everything} checked={!session.exportSkipped.has(c.id)} onchange={() => toggle(c.id)} />
+            <span class="grow cut">{c.title || `Clip ${i + 1}`}</span><span class="quiet">{formatLength(c.end - c.start)}</span>
+          </label>
         {/each}
+      {/if}
+    </div>
+    <div class="format">
+      <div class="scroll" role="radiogroup" aria-labelledby="format">
+        <h3 id="format">Format</h3>
+        {#each formats as [id, name] (id)}{@render card("format", session.exportFormat === id, name, id.toUpperCase(), () => (session.exportFormat = id))}{/each}
       </div>
-    {/if}
+      <div class="go">
+        {#if !lines.length || blank}<span class="warn"><Icon name="warning" size={14} />{lines.length ? `${blank} not translated` : "No subtitles"}</span>{/if}
+        <button class="btn primary" disabled={!!app.job || pieces.length === 0} onclick={run}>
+          Export {everything ? "video" : pieces.length === 1 ? "1 clip" : `${pieces.length} clips`}
+        </button>
+      </div>
+    </div>
   </div>
-  <div class="panel-foot">
-    {#if lines.length === 0}<p class="warn">There are no subtitles in this part of the video.</p>
-    {:else if blank}<p class="warn">{blank} {blank === 1 ? "line has" : "lines have"} no translation{session.doc.style.bilingual ? "" : " and won't be shown"}.</p>{/if}
-    <button class="btn primary" disabled={!!app.job || pieces.length === 0} onclick={run}>
-      Export {everything ? "the whole video" : pieces.length === 1 ? "1 clip" : `${pieces.length} clips`}
-    </button>
-  </div>
-</div>
+</section>
 
 <style>
-  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-  legend { padding: 0; margin-bottom: 8px; }
-  .clips { display: grid; gap: 6px; padding-left: 25px; }
-  .check.top { align-items: start; }
-  .stack-div, .done { display: grid; gap: 8px; }
-  .done { border: 1px solid var(--aqua-ink); background: var(--aqua-soft); padding: 12px; }
-  .row { display: flex; align-items: center; gap: 8px; }
-  .folder { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
-  .warn { color: var(--orange-ink); }
+  .halves { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .halves > div { min-height: 0; overflow-y: auto; padding: 16px 20px; }
+  .halves > :first-child { border-right: 1px solid var(--line-2); }
+  h3 { margin-bottom: 14px; font-size: 14px; font-weight: 700; }
+  .card { display: flex; align-items: center; gap: 12px; height: 52px; margin-bottom: 8px; padding: 0 14px; border-radius: 5px; background: var(--well); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+  .card:hover { border-color: var(--btn-line); }
+  .card.chosen { background: var(--selected); border-color: var(--violet); }
+  .fact { padding: 2px 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; color: var(--ink-2); }
+  .clip { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px 0 42px; font-size: 14px; font-weight: 500; }
+  .clip:has(:disabled) { opacity: 0.45; }
+  .clip .quiet { font-size: 13px; }
+  .halves > .format { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: 0; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 0; }
+  .go { display: flex; align-items: center; justify-content: end; gap: 16px; padding: 0 20px 16px; }
+  .go .btn { height: 44px; padding: 0 28px; font-size: 15px; }
+  .warn { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--warning); }
 </style>

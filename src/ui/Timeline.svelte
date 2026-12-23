@@ -1,16 +1,20 @@
 <script lang="ts">
+  import { app } from "../lib/app.svelte";
   import { MIN_CLIP, MIN_LINE, speakerIndex, speakerName, updateClip, updateLine } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
   import { SAMPLE_RATE, Sound, ramp } from "../lib/sound";
-  import { formatFrames, formatTime, frameAt, frameInSecond } from "../lib/time";
+  import { shades, type Shades } from "../lib/speaker-colors";
+  import { formatFrames, formatShift, formatShort, formatTime, frameAt, frameInSecond } from "../lib/time";
+  import Chip from "./Chip.svelte";
+  import Icon from "./Icon.svelte";
 
   let { session }: { session: Session } = $props();
 
-  // Strips from top to bottom: ruler, clips, sound, then one track for each speaker.
-  const RULER = 20, CLIPS = 24;
-  const CLIPS_Y = RULER, SOUND_Y = CLIPS_Y + CLIPS;
-  type Look = "both" | "wave" | "spectrogram";
-  let look = $state<Look>((localStorage.soundLook as Look) || "both");
+  // Strips from top to bottom: ruler, clips, sound (two pictures of it), then one track for each speaker.
+  const RULER = 24, CLIPS_Y = RULER;
+  /** Swap the two pictures of the sound by changing this. */
+  const SPECTROGRAM_ON_TOP = true;
+  let spectrogram = $state(localStorage.spectrogram !== "off");
   // Lines without a speaker have a track on top, for as long as there are any.
   const speakerTracks = $derived.by(() => {
     const { speakers, lines } = session.doc;
@@ -20,14 +24,24 @@
   // Cutting clips is about the sound alone, so there it takes over the room of the tracks.
   const cutting = $derived(session.tab === "clips");
   const tracks = $derived(cutting ? [] : speakerTracks);
-  const trackH = $derived(speakerTracks.length === 1 ? 44 : speakerTracks.length < 5 ? 30 : 22);
-  const extra = $derived(cutting ? speakerTracks.length * trackH : 0);
-  const waveH = $derived({ both: 52 + Math.round(extra * 0.4), wave: 104 + extra, spectrogram: 0 }[look]);
-  const spectrumH = $derived({ both: 84 + extra - Math.round(extra * 0.4), wave: 0, spectrogram: 112 + extra }[look]);
-  const SPECTRUM_Y = $derived(SOUND_Y + waveH);
-  const TRACKS_Y = $derived(SPECTRUM_Y + spectrumH);
 
-  const HEIGHT = $derived(TRACKS_Y + tracks.length * trackH);
+  // Tracks get lower when there are many or the window is small. The whole stays the same height on every screen.
+  const STRIP = 18, CLIPS_ROW = 44, TRACK = 44;
+  let windowHeight = $state(innerHeight);
+  const roomy = $derived(windowHeight >= 780);
+  const SOUND = $derived(roomy ? 104 : 72);
+  const LOWEST = $derived(roomy ? 262 : 214);
+  const trackH = $derived(Math.round(Math.min(TRACK, Math.max(24, (Math.max(210, windowHeight - 570) - RULER - STRIP - SOUND) / speakerTracks.length))));
+  const HEIGHT = $derived(Math.max(LOWEST, RULER + STRIP + SOUND + speakerTracks.length * trackH));
+  const CLIPS = $derived(cutting ? CLIPS_ROW : STRIP);
+  const SOUND_Y = $derived(CLIPS_Y + CLIPS);
+  const TRACKS_Y = $derived(HEIGHT - tracks.length * trackH);
+  const soundH = $derived(TRACKS_Y - SOUND_Y);
+  const spectrumH = $derived(!spectrogram ? 0 : Math.round(cutting ? Math.max(64, soundH * 0.35) : soundH * 0.6));
+  const waveH = $derived(soundH - spectrumH);
+  const SPECTRUM_Y = $derived(SPECTROGRAM_ON_TOP ? SOUND_Y : SOUND_Y + waveH);
+  const WAVE_Y = $derived(SPECTROGRAM_ON_TOP ? SOUND_Y + spectrumH : SOUND_Y);
+
   const rowOf = $derived(new Map(session.doc.lines.map((l) => [l.id, tracks.indexOf(speakerIndex(session.doc, l))])));
 
   const PEAKS_PER_SECOND = 200, COARSE = 64, GRAB = 6;
@@ -37,13 +51,14 @@
   let zoom = $state(0); // pixels per second; 0 until the width is known
   let origin = $state(0); // time at the left edge
   let hoverY = 0;
-  let dark = $state(0); // bumped when the colour scheme changes
+  let tool = $state<"select" | "split">("select");
   let arrived = $state(0); // bumped when a piece of sound does
 
   /** Far enough to see single frames, 60 pixels each. */
   const maxZoom = $derived(session.fps * 60);
-
   const fitZoom = $derived(width / Math.max(session.duration, 1));
+  /** 0 shows the whole video, 1 single frames; every step in between zooms by the same factor. */
+  const zoomShare = $derived(zoom ? Math.log(zoom / fitZoom) / Math.log(maxZoom / fitZoom) : 0);
   const view = $derived(width / (zoom || 1));
   const x = (t: number) => (t - origin) * zoom;
   const timeAt = (px: number) => Math.min(Math.max(0, origin + px / zoom), session.duration);
@@ -81,36 +96,103 @@
   // ---- drawing
 
   const colour = (name: string) => getComputedStyle(canvas).getPropertyValue(name).trim();
-  $effect(() => {
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const change = () => dark++;
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  });
   const palette = $derived.by(() => {
-    void dark;
+    void app.dark;
     if (!width) return null;
-    const names = ["surface", "lilac-soft", "ink", "ink-2", "hair", "violet", "lilac", "orange", "aqua", "aqua-soft", "sound-0", "sound-1", "sound-2", "sound-3"] as const;
+    const names = ["font", "glow", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "sound-0", "sound-1", "sound-2", "sound-3", "sound-4"] as const;
     return Object.fromEntries(names.map((n) => [n, colour(`--${n}`)])) as Record<(typeof names)[number], string>;
   });
+  type Palette = NonNullable<typeof palette>;
 
-  const sound = $derived(palette && new Sound(session.id, ramp([0, 1, 2, 3].map((i) => palette![`sound-${i}` as "sound-0"])), () => arrived++));
+  const sound = $derived(palette && new Sound(session.id, ramp([0, 1, 2, 3, 4].map((i) => palette![`sound-${i}` as "sound-0"])), () => arrived++));
 
   function rulerStep(): number {
     return [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * zoom >= 80) ?? 7200;
   }
 
-  function label(g: CanvasRenderingContext2D, text: string, left: number, right: number, y: number) {
-    const from = Math.max(left, 0) + 5;
-    const room = Math.min(right, width) - from - 4;
-    if (room < 12 || !text) return;
-    g.save();
-    g.beginPath();
-    g.rect(from, y - 12, room, 24);
-    g.clip();
-    g.fillText(text, from, y);
-    g.restore();
+  /** As much of the text as fits, ending in dots when it is cut. */
+  function fitted(g: CanvasRenderingContext2D, text: string, room: number): string {
+    if (g.measureText(text).width <= room) return text;
+    let [fits, over] = [0, text.length];
+    while (over - fits > 1) {
+      const n = (fits + over) >> 1;
+      if (g.measureText(text.slice(0, n) + "…").width <= room) fits = n;
+      else over = n;
+    }
+    return fits ? text.slice(0, fits) + "…" : "";
   }
+
+  interface Look extends Shades { text: string }
+
+  /** A clip or a line: a glossy block with a darker band on top and grips at both ends. */
+  function block(g: CanvasRenderingContext2D, c: Palette, r: { start: number; end: number }, y: number, height: number, look: Look, text: string, selected: boolean, lift = false) {
+    // Far beyond the edges nothing shows, and huge shapes draw slowly.
+    const a = Math.max(-20, x(r.start)), b = Math.min(width + 20, x(r.end));
+    const wide = Math.max(2, b - a), band = height >= 28 ? 5 : 3;
+    const shape = (grow = 0) => {
+      g.beginPath();
+      g.roundRect(a - grow, y - grow, wide + 2 * grow, height + 2 * grow, Math.min(4, wide / 2) + grow);
+    };
+    g.save();
+    if (wide > 5) {
+      g.shadowColor = lift ? "rgb(0 0 0 / 0.5)" : "rgb(0 0 0 / 0.28)";
+      g.shadowOffsetY = (lift ? 6 : 3) * devicePixelRatio;
+      g.shadowBlur = (lift ? 9 : 5) * devicePixelRatio;
+    }
+    g.fillStyle = look.fill;
+    shape();
+    g.fill();
+    g.restore();
+    g.save();
+    g.clip();
+    const gloss = g.createLinearGradient(0, y, 0, y + height);
+    gloss.addColorStop(0, "rgb(255 255 255 / 0.42)");
+    gloss.addColorStop(0.48, "rgb(255 255 255 / 0.06)");
+    gloss.addColorStop(0.481, "rgb(0 0 0 / 0)");
+    gloss.addColorStop(1, "rgb(0 0 0 / 0.1)");
+    g.fillStyle = gloss;
+    g.fillRect(a, y, wide, height);
+    g.fillStyle = look.edge;
+    g.fillRect(a, y, wide, band + 1);
+    g.fillStyle = "rgb(255 255 255 / 0.45)";
+    g.fillRect(a, y + band + 1, wide, 1);
+    g.fillStyle = "rgb(0 0 0 / 0.22)";
+    g.fillRect(a, y + height - 2, wide, 1);
+    g.fillStyle = look.edge;
+    if (wide > 26) {
+      const [top, long] = [y + band + (height - band - height / 3) / 2, height / 3];
+      if (x(r.start) > -10) g.fillRect(a + 4, top, 2, long);
+      if (x(r.end) < width + 10) g.fillRect(b - 6, top, 2, long);
+    }
+    g.fillStyle = look.text;
+    g.font = `600 ${height < 24 ? 11 : 12}px ${c.font}`;
+    const from = Math.max(a, 0) + 10, room = Math.min(b, width) - from - 10;
+    if (room > 12 && height >= 18) g.fillText(fitted(g, text, room), from, y + band + (height - band) / 2);
+    g.restore();
+    if (wide > 3) {
+      g.strokeStyle = look.edge;
+      shape(-0.5);
+      g.stroke();
+    }
+    if (selected) {
+      g.save();
+      g.strokeStyle = c.rim;
+      g.lineWidth = 2;
+      g.shadowColor = `rgb(255 255 255 / ${0.4 * Number(c.glow)})`;
+      g.shadowBlur = 14 * devicePixelRatio;
+      shape(1);
+      g.stroke();
+      g.restore();
+    }
+  }
+
+  const speakerLook = (track: number): Look => ({ ...shades(session.doc.speakers[track]?.color, app.dark), text: app.dark ? "#150f26" : "#221a3e" });
+  const space = $derived(trackH < 30 ? 2 : 4); // above and below a line on its track
+  const lineY = (row: number) => TRACKS_Y + row * trackH + space;
+  const lineH = $derived(trackH - 2 * space);
+  const wording = (l: { target: string; source: string }) => (l.target || l.source).replace(/\s+/g, " ");
+  const clipName = (i: number) => session.doc.clips[i]?.title || `Clip ${i + 1}`;
+  const reach = (r: { start: number; end: number }) => Math.max(2, (r.end - r.start) * zoom);
 
   $effect(() => {
     const c = palette;
@@ -123,152 +205,165 @@
     g.scale(ratio, ratio);
     g.textBaseline = "middle";
     const end = origin + view;
+    const strip = (y: number, height: number, fill: string) => {
+      g.fillStyle = fill;
+      g.fillRect(0, y, width, height);
+    };
+    strip(0, RULER, c.head);
+    strip(CLIPS_Y, CLIPS, cutting ? c.panel : c.well);
+    strip(SOUND_Y, soundH, c.well);
+    if (spectrumH) strip(SPECTRUM_Y, spectrumH, c["sound-0"]);
+    for (let i = 0; i < tracks.length; i++) strip(TRACKS_Y + i * trackH, trackH, i % 2 ? c["panel-2"] : c.panel);
 
-    g.fillStyle = c.surface;
-    g.fillRect(0, 0, width, HEIGHT);
-    g.fillStyle = c["lilac-soft"];
-    g.fillRect(0, SOUND_Y, width, waveH);
-    g.fillStyle = c["sound-0"];
-    g.fillRect(0, SPECTRUM_Y, width, spectrumH);
+    if (spectrumH && session.media?.hasAudio) sound.drawSpectrogram(g, origin, zoom, session.duration, SPECTRUM_Y, width, spectrumH);
 
-    // Clips: a labelled bar, and a tint down through the waveform.
-    for (const [i, clip] of session.doc.clips.entries()) {
-      if (clip.end < origin || clip.start > end) continue;
-      const [a, b] = [x(clip.start), x(clip.end)];
-      g.fillStyle = c["aqua-soft"];
-      g.fillRect(a, SOUND_Y, b - a, waveH);
-      g.fillStyle = clip.id === session.clipId ? c.aqua : c.lilac;
-      g.fillRect(a, CLIPS_Y + 2, Math.max(2, b - a), CLIPS - 4);
-      g.fillStyle = clip.id === session.clipId ? "#221a3e" : c.ink;
-      g.font = "600 12px " + colour("--grot");
-      label(g, clip.title || `Clip ${i + 1}`, a, b, CLIPS_Y + CLIPS / 2);
+    // Clips tint the sound under them, which is where they are cut.
+    const { clips } = session.doc;
+    if (cutting) {
+      for (const clip of clips) {
+        if (clip.end < origin || clip.start > end) continue;
+        g.globalAlpha = clip.id === session.clipId ? 0.16 : 0.09;
+        g.fillStyle = c.aqua;
+        g.fillRect(x(clip.start), WAVE_Y, reach(clip), waveH);
+      }
+      g.globalAlpha = 1;
+    }
+    if (waveH) drawWave(g, c);
+
+    g.fillStyle = c["line-2"];
+    for (const y of [SOUND_Y, SOUND_Y + (SPECTROGRAM_ON_TOP ? spectrumH : waveH), ...tracks.map((_, i) => TRACKS_Y + i * trackH)]) g.fillRect(0, y - 1, width, 1);
+
+    const clipLook: Look = { fill: c.aqua, edge: c["aqua-line"], text: c["on-aqua"] };
+    for (const [i, clip] of clips.entries()) {
+      if (clip.end < origin || clip.start > end || (landing?.id === clip.id)) continue;
+      const selected = clip.id === session.clipId;
+      if (cutting) block(g, c, clip, CLIPS_Y + 5, CLIPS - 10, clipLook, clipName(i), selected);
+      else {
+        g.globalAlpha = selected || hovered === clip.id ? 0.9 : 0.55;
+        g.fillStyle = c.aqua;
+        g.beginPath();
+        g.roundRect(x(clip.start), CLIPS_Y + 3, reach(clip), CLIPS - 6, 3);
+        g.fill();
+        g.fillStyle = "rgb(255 255 255 / 0.45)";
+        g.fillRect(x(clip.start) + 1, CLIPS_Y + 3, Math.max(0, reach(clip) - 2), 1);
+        g.globalAlpha = 1;
+      }
     }
     const marking = drag?.kind === "new" ? [drag.from, drag.to] : session.markIn !== null ? [session.markIn, session.time] : null;
     if (marking) {
-      const [a, b] = [x(Math.min(marking[0]!, marking[1]!)), x(Math.max(marking[0]!, marking[1]!))];
+      const [from, to] = [Math.min(marking[0]!, marking[1]!), Math.max(marking[0]!, marking[1]!)];
       g.fillStyle = c.orange;
-      g.fillRect(a, CLIPS_Y + 2, Math.max(2, b - a), CLIPS - 4);
+      g.beginPath();
+      g.roundRect(x(from), CLIPS_Y + 4, reach({ start: from, end: to }), CLIPS - 8, 3);
+      g.fill();
     }
 
-    if (waveH) drawWave(g, c.violet);
-    if (spectrumH && session.media?.hasAudio) sound.drawSpectrogram(g, origin, zoom, session.duration, SPECTRUM_Y, width, spectrumH);
-
     // Each speaker's lines on a track of their own.
-    g.fillStyle = c.hair;
-    for (let i = 0; i < tracks.length; i++) g.fillRect(0, TRACKS_Y + i * trackH - 0.5, width, 1);
-    g.font = "13px " + colour("--grot");
     for (const l of cutting ? [] : session.doc.lines) {
       if (l.end < origin) continue;
       if (l.start > end) break;
       const row = rowOf.get(l.id)!;
-      const [a, b] = [x(l.start), x(l.end)];
-      const [y, height, wide] = [TRACKS_Y + row * trackH + 3, trackH - 6, Math.max(2, b - a)];
       const selected = l.id === session.lineId;
-      const mark = session.doc.speakers[tracks[row]!]?.color;
       if (selected) {
-        g.globalAlpha = 0.22;
-        g.fillStyle = c.aqua;
-        g.fillRect(a, SOUND_Y, b - a, TRACKS_Y - SOUND_Y);
+        // Its edges can be pulled on the sound as well.
+        g.fillStyle = c.rim;
+        g.globalAlpha = 0.07;
+        g.fillRect(x(l.start), SOUND_Y, reach(l), soundH);
+        g.globalAlpha = 0.6;
+        for (const t of [l.start, l.end]) g.fillRect(Math.round(x(t)), SOUND_Y, 1, soundH);
         g.globalAlpha = 1;
-        g.fillRect(a, SOUND_Y, 1, TRACKS_Y - SOUND_Y);
-        g.fillRect(b - 1, SOUND_Y, 1, TRACKS_Y - SOUND_Y);
       }
-      g.fillStyle = selected ? c.aqua : c.surface;
-      g.fillRect(a, y, wide, height);
-      if (mark) {
-        g.fillStyle = mark;
-        g.globalAlpha = selected ? 0 : 0.18;
-        g.fillRect(a, y, wide, height);
-        g.globalAlpha = 1;
-        g.fillRect(a, y, Math.min(4, wide), height);
-      }
-      g.strokeStyle = selected ? c.ink : (mark ?? c["ink-2"]);
-      if (b - a > 3) g.strokeRect(a + 0.5, y + 0.5, b - a - 1, height - 1);
-      g.fillStyle = selected ? "#221a3e" : c.ink;
-      label(g, (l.target || l.source).replace(/\s+/g, " "), a + (mark ? 4 : 0), b, y + height / 2);
+      if (landing?.id !== l.id) block(g, c, l, lineY(row), lineH, speakerLook(tracks[row]!), wording(l), selected);
     }
-
     if (hovered && !landing) {
-      const l = session.doc.lines.find((i) => i.id === hovered), clip = session.doc.clips.find((i) => i.id === hovered);
-      if (l && !cutting) rim(g, l, TRACKS_Y + rowOf.get(l.id)! * trackH + 3, trackH - 6, c.ink);
-      else if (clip) rim(g, clip, CLIPS_Y + 2, CLIPS - 4, c.ink);
+      const l = session.doc.lines.find((i) => i.id === hovered), clip = clips.find((i) => i.id === hovered);
+      const [r, y, height] = l && !cutting ? [l, lineY(rowOf.get(l.id)!), lineH] : clip && cutting ? [clip, CLIPS_Y + 5, CLIPS - 10] : [];
+      if (r && r.id !== session.lineId && r.id !== session.clipId) {
+        g.globalAlpha = 0.12;
+        g.fillStyle = "#fff";
+        g.fillRect(x(r.start), y!, reach(r), height!);
+        g.globalAlpha = 1;
+      }
     }
-    if (landing) drawLanding(g, landing, c);
+    if (landing) drawLanding(g, landing, c, clipLook);
+    drawRuler(g, c, end);
+  });
 
-    // Ruler
-    g.font = "11px " + colour("--mono");
+  function drawRuler(g: CanvasRenderingContext2D, c: Palette, end: number) {
     const { fps } = session;
-    const mark = (t: number, text: string) => {
-      const px = Math.round(x(t)) + 0.5;
-      g.fillStyle = c.hair;
-      g.fillRect(px, 0, 1, RULER);
-      g.fillStyle = c["ink-2"];
-      g.fillText(text, px + 4, RULER / 2);
+    g.font = `400 11px ${c.font}`;
+    const tick = (t: number, text?: string) => {
+      const px = Math.round(x(t));
+      g.fillStyle = c["btn-line"];
+      g.fillRect(px, RULER - (text ? 9 : 4), 1, text ? 9 : 4);
+      g.fillStyle = c["ink-3"];
+      if (text) g.fillText(text, px + 5, 10);
     };
     // Up close, count frames within each second; further out, whole seconds.
-    const every = [1, 2, 5, 10, 15].find((n) => (n / fps) * zoom >= 100);
+    const every = [1, 2, 5, 10, 15].find((n) => (n / fps) * zoom >= 80);
     if (every && fps > every) {
       for (let n = frameAt(origin, fps); n / fps <= end; n++) {
         const f = frameInSecond(n / fps, fps);
-        if (f % every === 0 && (f === 0 || fps - f >= every * 0.9)) mark(n / fps, formatFrames(n / fps, fps));
+        if (f % every === 0 && (f === 0 || fps - f >= every * 0.9)) tick(n / fps, formatShort(n / fps, fps));
+        else if (zoom / fps >= 6) tick(n / fps);
       }
     } else {
-      const step = rulerStep();
-      for (let n = Math.floor(origin / step); n * step <= end; n++) mark(n * step, formatTime(n * step));
+      const step = rulerStep(), parts = step % 4 ? (step % 5 ? 2 : 5) : 4;
+      for (let n = Math.floor((origin * parts) / step); (n * step) / parts <= end; n++) tick((n * step) / parts, n % parts ? undefined : formatTime((n * step) / parts));
     }
-    // A tick for every frame, once there is room.
-    if (zoom / fps >= 6) {
-      g.fillStyle = c["ink-2"];
-      for (let n = Math.ceil(origin * fps); n / fps <= end; n++) g.fillRect(Math.round(x(n / fps)), RULER - 5, 1, 5);
-    }
-    g.fillStyle = c.hair;
-    for (const y of [RULER, SOUND_Y, SPECTRUM_Y]) g.fillRect(0, y - 0.5, width, 1);
-  });
-
-  function rim(g: CanvasRenderingContext2D, r: { start: number; end: number }, y: number, height: number, stroke: string) {
-    g.strokeStyle = stroke;
-    g.lineWidth = 2;
-    g.strokeRect(x(r.start), y, Math.max(2, (r.end - r.start) * zoom), height);
-    g.lineWidth = 1;
+    g.fillStyle = c.line;
+    g.fillRect(0, RULER - 1, width, 1);
   }
 
-  /** The dragged block as it would land: the place it leaves fades, the new one has a rim and a shadow. */
-  function drawLanding(g: CanvasRenderingContext2D, to: Landing, c: NonNullable<typeof palette>) {
-    const line = to.kind === "line";
-    const [y, height] = line ? [TRACKS_Y + to.row * trackH + 3, trackH - 6] : [CLIPS_Y + 2, CLIPS - 4];
-    const from = (line ? session.doc.lines : session.doc.clips).find((i) => i.id === to.id);
+  /** The dragged block as it would land: a dashed outline stays where it was, and a tag says how far it went. */
+  function drawLanding(g: CanvasRenderingContext2D, to: Landing, c: Palette, clipLook: Look) {
+    const line = session.doc.lines.find((i) => i.id === to.id), clip = session.doc.clips.findIndex((i) => i.id === to.id);
+    const from = line ?? session.doc.clips[clip];
     if (!from) return;
-    const oldY = line ? TRACKS_Y + rowOf.get(to.id)! * trackH + 3 : y;
-    g.globalAlpha = 0.6;
-    g.fillStyle = c.surface;
-    g.fillRect(x(from.start), oldY, (from.end - from.start) * zoom, height);
-    g.globalAlpha = 1;
-    if (line) {
-      g.globalAlpha = 0.35;
-      g.fillStyle = c.lilac;
-      g.fillRect(0, TRACKS_Y + to.row * trackH, width, trackH);
-      g.globalAlpha = 1;
-    }
+    const [inset, height] = line ? [0, lineH] : cutting ? [5, CLIPS - 10] : [3, CLIPS - 6];
+    const y = line ? lineY(to.row) : CLIPS_Y + inset, oldY = line ? lineY(rowOf.get(to.id)!) : y;
     g.save();
-    g.shadowColor = "rgb(13 9 24 / 0.5)";
-    g.shadowBlur = 8;
-    g.shadowOffsetY = 3;
-    g.globalAlpha = 0.85;
-    g.fillStyle = (line && session.doc.speakers[tracks[to.row]!]?.color) || c.aqua;
-    g.fillRect(x(to.start), y, Math.max(2, (to.end - to.start) * zoom), height);
+    g.strokeStyle = c.ghost;
+    g.setLineDash([4, 3]);
+    g.beginPath();
+    g.roundRect(x(from.start) + 0.5, oldY + 0.5, reach(from) - 1, height - 1, 4);
+    g.stroke();
     g.restore();
-    rim(g, to, y, height, c.orange);
-    if (to.stuck !== null) {
-      g.fillStyle = c.orange;
-      for (let at = CLIPS_Y; at < HEIGHT; at += 6) g.fillRect(x(to.stuck), at, 1, 3);
-    }
+    block(g, c, to, y, height, line ? speakerLook(tracks[to.row]!) : clipLook, line ? wording(line) : clipName(clip), true, true);
+
+    const byEnd = to.start === from.start && to.end !== from.end;
+    const edge = x(byEnd ? to.end : to.start);
+    g.fillStyle = to.stuck === null ? c.rim : c.orange;
+    if (to.stuck === null) g.fillRect(edge, y - 4, 1, height + 8);
+    else for (let at = CLIPS_Y; at < HEIGHT; at += 6) g.fillRect(x(to.stuck), at, 1, 3);
+    const shift = byEnd ? formatShift(from.end, to.end, session.fps) : formatShift(from.start, to.start, session.fps);
+    g.font = `600 12px ${c.font}`;
+    const wide = g.measureText(shift).width + 16, left = Math.min(Math.max(2, edge - wide / 2), width - wide - 2), top = y > 60 ? y - 26 : y + height + 4;
+    g.save();
+    g.shadowColor = "rgb(0 0 0 / 0.4)";
+    g.shadowBlur = 6 * devicePixelRatio;
+    g.shadowOffsetY = 2 * devicePixelRatio;
+    g.fillStyle = "#0c0915";
+    g.beginPath();
+    g.roundRect(left, top, wide, 22, 3);
+    g.fill();
+    g.restore();
+    g.strokeStyle = "#51467a";
+    g.beginPath();
+    g.roundRect(left + 0.5, top + 0.5, wide - 1, 21, 3);
+    g.stroke();
+    g.fillStyle = "#f2eefb";
+    g.fillText(shift, left + 8, top + 11.5);
   }
 
-  function drawWave(g: CanvasRenderingContext2D, fill: string) {
-    g.fillStyle = fill;
+  function drawWave(g: CanvasRenderingContext2D, c: Palette) {
+    // Two tones: how loud it gets, and a brighter core.
     const bar = (px: number, loud: number) => {
-      const h = Math.max(1, Math.sqrt(loud) * (waveH - 8));
-      g.fillRect(px, SOUND_Y + (waveH - h) / 2, 1, h);
+      const h = Math.max(1, Math.sqrt(loud) * (waveH - 6));
+      for (const [tone, size] of [[c.wave, h], [c["wave-core"], Math.max(1, h / 2)]] as const) {
+        g.fillStyle = tone;
+        g.fillRect(px, WAVE_Y + (waveH - size) / 2, 1, size);
+      }
     };
     // Up close the peaks are too coarse, so read the sound itself.
     const close = zoom > PEAKS_PER_SECOND && session.media?.hasAudio ? sound!.samplesBetween(origin, Math.min(origin + view, session.duration)) : null;
@@ -342,7 +437,7 @@
     hoverY = e.offsetY;
     const h = hit(e.offsetX, hoverY);
     hovered = h?.id ?? null;
-    canvas.style.cursor = h ? (h.edge === "both" ? "grab" : "ew-resize") : hoverY >= CLIPS_Y && hoverY < SOUND_Y ? "crosshair" : "default";
+    canvas.style.cursor = tool === "split" && h?.kind === "line" && hoverY >= TRACKS_Y ? "text" : h ? (h.edge === "both" ? "grab" : "ew-resize") : hoverY >= CLIPS_Y && hoverY < SOUND_Y ? "crosshair" : "default";
   }
 
   function down(e: PointerEvent) {
@@ -351,11 +446,15 @@
     (document.activeElement as HTMLElement | null)?.blur();
     const t = timeAt(e.offsetX);
     const h = hit(e.offsetX, e.offsetY);
-    if (h) {
+    if (h?.kind === "line" && tool === "split" && e.offsetY >= TRACKS_Y) {
+      session.selectLine(session.doc.lines.find((l) => l.id === h.id)!, false);
+      session.splitLine(session.frameStart(t));
+    } else if (h) {
       const it = (h.kind === "line" ? session.doc.lines : session.doc.clips).find((i) => i.id === h.id)!;
       if (h.kind === "line") session.selectLine(session.doc.lines.find((l) => l.id === h.id)!, false);
       else session.clipId = h.id;
-      session.tab = h.kind === "line" ? (session.tab === "style" ? "style" : "subtitles") : "clips";
+      // Export has no list of lines to show it in.
+      if (h.kind === "line" && session.tab === "export") session.tab = "subtitles";
       session.seal();
       drag = { ...h, grab: t, start: it.start, end: it.end, row: rowAt(e.offsetY) };
     } else if (e.offsetY >= CLIPS_Y && e.offsetY < SOUND_Y) {
@@ -431,10 +530,16 @@
 
   /** A line edge or the playhead near `t`, to stick to. */
   function snap(t: number, id: string): number | null {
+    if (!session.snap) return null;
     const near = [session.time, ...session.doc.lines.flatMap((l) => (l.id === id ? [] : [l.start, l.end]))];
     let best: number | null = null, gap = 6 / zoom;
     for (const n of near) if (Math.abs(n - t) < gap) [best, gap] = [n, Math.abs(n - t)];
     return best;
+  }
+
+  function toggleSpectrogram() {
+    spectrogram = !spectrogram;
+    localStorage.spectrogram = spectrogram ? "on" : "off";
   }
 
   function wheel(e: WheelEvent) {
@@ -444,32 +549,47 @@
   }
 </script>
 
-<section class="timeline">
-  <div class="bar">
-    <span class="eyebrow">Timeline</span>
+<svelte:window bind:innerHeight={windowHeight} />
+
+{#snippet zoomButton(icon: "minus" | "plus", name: string, factor: number)}
+  <button class="btn icon small" onclick={() => zoomBy(factor)} aria-label={name} title={name}><Icon name={icon} /></button>
+{/snippet}
+
+<section class="panel timeline" aria-label="Timeline">
+  <header>
+    <span class="digits">{formatFrames(session.time, session.fps)}</span>
     <span class="grow"></span>
-    <label class="check quiet">Sound
-      <select bind:value={look} onchange={(e) => { localStorage.soundLook = look; e.currentTarget.blur(); }}>
-        <option value="both">Waveform and spectrogram</option>
-        <option value="wave">Waveform</option>
-        <option value="spectrogram">Spectrogram</option>
-      </select>
-    </label>
-    <button class="btn bare" onclick={() => zoomBy(1 / 1.6)} aria-label="Zoom out">−</button>
-    <button class="btn bare" onclick={() => { zoom = fitZoom; origin = 0; }}>Whole video</button>
-    <button class="btn bare" onclick={() => { zoom = maxZoom; origin = clampOrigin(session.time - view / 2); }}>Frames</button>
-    <button class="btn bare" onclick={() => zoomBy(1.6)} aria-label="Zoom in">+</button>
-  </div>
+    <button class={["btn icon small", { on: spectrogram }]} aria-pressed={spectrogram} onclick={toggleSpectrogram} aria-label="Spectrogram" title="Spectrogram"><Icon name="spectrogram" /></button>
+    <span class="space"></span>
+    {@render zoomButton("minus", "Zoom out", 1 / 1.6)}
+    <input
+      class="zoom" type="range" min="0" max="1" step="any" value={zoomShare} aria-label="Zoom" style:--done="{zoomShare * 100}%"
+      oninput={(e) => zoomBy((fitZoom * (maxZoom / fitZoom) ** Number(e.currentTarget.value)) / zoom)} onchange={(e) => e.currentTarget.blur()}
+    />
+    {@render zoomButton("plus", "Zoom in", 1.6)}
+  </header>
   <div class="body" style:height="{HEIGHT}px">
+    <div class="tools">
+      <button class={["btn icon", { on: cutting || tool === "select" }]} onclick={() => (tool = "select")} aria-label="Select" title="Select"><Icon name="select" /></button>
+      {#if cutting}
+        <button class="btn icon" onclick={() => session.markClip("in")} aria-label="Mark in" title="Mark in (I)"><Icon name="in" /></button>
+        <button class="btn icon" onclick={() => session.markClip("out")} aria-label="Mark out" title="Mark out (O)"><Icon name="out" /></button>
+      {:else}
+        <button class={["btn icon", { on: tool === "split" }]} onclick={() => (tool = "split")} aria-label="Split" title="Split"><Icon name="split" /></button>
+        <button class="btn icon" disabled={!session.line} onclick={() => session.mergeLine()} aria-label="Merge with the next line" title="Merge with the next line (M)"><Icon name="merge" /></button>
+      {/if}
+      <button class={["btn icon", { on: session.snap }]} aria-pressed={session.snap} onclick={() => (session.snap = !session.snap)} aria-label="Snap" title="Snap"><Icon name="snap" /></button>
+    </div>
     <div class="names">
-      <span style:top="{CLIPS_Y}px" style:height="{CLIPS}px">Clips</span>
-      <span style:top="{SOUND_Y}px" style:height="{TRACKS_Y - SOUND_Y}px">Sound</span>
       {#each tracks as n, i (n)}
-        <button
-          class={{ chosen: session.line && speakerIndex(session.doc, session.line) === n }}
-          style:top="{TRACKS_Y + i * trackH}px" style:height="{trackH}px" style:--speaker={session.doc.speakers[n]?.color}
-          onclick={() => { session.styleFor = session.doc.speakers[n]?.id; session.tab = "style"; }}
-        >{n < 0 && tracks.length === 1 ? "Subtitles" : `${n < 0 ? "" : `${n + 1} `}${speakerName(session.doc, n)}`}</button>
+        {const speaker = $derived(session.doc.speakers[n])}
+        {const hidden = $derived(session.hidden.has(speaker?.id ?? ""))}
+        <div class="track" style:top="{TRACKS_Y + i * trackH}px" style:height="{trackH}px">
+          <button class="who" onclick={() => { session.styleFor = speaker?.id; session.tab = "style"; }} title={speakerName(session.doc, n)}>
+            <Chip doc={session.doc} index={n} /><span class="cut">{n < 0 ? "None" : speakerName(session.doc, n)}</span>
+          </button>
+          <button class="eye" aria-pressed={!hidden} onclick={() => session.toggleHidden(speaker?.id)} aria-label="Show on the video" title="Show on the video"><Icon name={hidden ? "hidden" : "eye"} /></button>
+        </div>
       {/each}
     </div>
     <div class="area" bind:clientWidth={width}>
@@ -479,24 +599,38 @@
         onwheel={wheel}
       ></canvas>
       <!-- Apart from the canvas, so playing moves only this. -->
-      {#if zoom}<div class="playhead" style:transform="translateX({x(session.time)}px)"></div>{/if}
+      {#if zoom}
+        <div class="playhead" style:transform="translateX({x(session.time)}px)">
+          <svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true"><path d="M.5 .5h14L7.5 12.5z" /></svg>
+        </div>
+      {/if}
     </div>
   </div>
 </section>
 
 <style>
-  .timeline { border-top: 1px solid var(--ink); background: var(--surface); }
-  .bar { display: flex; align-items: center; padding: 2px 12px; border-bottom: 1px solid var(--hair); }
-  .bar .check { font-size: 12px; margin-right: 12px; }
-  .bar select { border: 1px solid var(--hair); background: var(--surface); height: 24px; color: var(--ink); }
+  .timeline { flex: none; margin: var(--gap); }
+  header { padding-left: 6px; }
+  .digits {
+    display: flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-small); background: var(--stage); border: 1px solid #352c50;
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.08); font-size: 17px; font-weight: 700; color: var(--digits);
+    text-shadow: 0 0 calc(8px * var(--glow)) rgb(255 107 51 / 0.65);
+  }
+  .space { width: 10px; }
+  .zoom { width: 120px; }
   .body { display: flex; }
-  .names { position: relative; width: 104px; flex: none; border-right: 1px solid var(--ink); font-size: 12px; }
-  .names > * { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 8px; border: 0; border-top: 1px solid var(--hair); color: var(--ink-2); }
-  .names button { display: block; background: none; border-left: 6px solid var(--speaker, transparent); text-align: left; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .names button:hover { background: var(--lilac-soft); }
-  .names button.chosen { background: var(--aqua-soft); }
+  .tools { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: none; width: 40px; padding-top: 8px; background: var(--head); border-right: 1px solid var(--line); }
+  .tools .btn { width: 28px; height: 28px; }
+  .names { position: relative; flex: none; width: 120px; background: var(--head); border-right: 1px solid var(--line); }
+  .track { position: absolute; left: 0; right: 0; display: flex; align-items: center; border-top: 1px solid var(--line-2); }
+  .track button { border: 0; background: none; }
+  .who { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 0 0 8px; font-weight: 600; text-align: left; }
+  .who:hover { background: var(--line-2); }
+  .eye { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; color: var(--ink-3); }
+  .eye:hover, .eye[aria-pressed="false"] { color: var(--ink); }
   .area { flex: 1; min-width: 0; position: relative; overflow: hidden; }
   canvas { display: block; touch-action: none; }
-  .playhead { position: absolute; left: -1px; top: 0; bottom: 0; width: 1px; background: var(--orange); pointer-events: none; }
-  .playhead::before { content: ""; position: absolute; left: -5px; top: 0; border: solid transparent; border-width: 0 5.5px; border-top: 8px solid var(--orange); }
+  .playhead { position: absolute; left: 0; top: 10px; bottom: 0; width: 1px; background: var(--orange); box-shadow: 0 0 calc(5px * var(--glow)) var(--orange); pointer-events: none; }
+  .playhead svg { position: absolute; left: -7px; top: -10px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)); }
+  .playhead path { fill: var(--orange); stroke: var(--orange-line); }
 </style>

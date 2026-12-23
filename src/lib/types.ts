@@ -20,6 +20,16 @@ export interface Font { name: string; weights: number[] }
 
 export type Row = "top" | "middle" | "bottom";
 
+/** One of the nine standard places, or a free one. */
+export interface Place {
+  readonly align: Align;
+  readonly row: Row;
+  /** Distance from the top or bottom edge. */
+  readonly margin: number;
+  /** A free place in the picture, instead of `row` and `margin`. */
+  readonly pos?: Pos;
+}
+
 /** The look of one language. */
 export interface TextStyle {
   readonly font: string;
@@ -29,20 +39,19 @@ export interface TextStyle {
   readonly color: string;
   readonly outlineColor: string;
   readonly outlineWidth: number;
+  /** How far the shadow falls; 0 is none. */
+  readonly shadow: number;
 }
 
-/** The look of the translation, and everything both languages share. */
-export interface Style extends TextStyle {
-  readonly align: Align;
-  /** With `align`, one of the nine standard places. */
-  readonly row: Row;
-  readonly margin: number;
-  /** A free place in the picture, instead of `row` and `margin`. */
-  readonly pos?: Pos;
+/** The original has a place of its own, or else goes under the translation. */
+export interface SourceStyle extends TextStyle { readonly place?: Place }
+
+/** The look and place of the translation. */
+export interface Style extends TextStyle, Place {
   /** Show the original under the translation. */
   readonly bilingual: boolean;
   /** The look of the original, once it has one of its own. See `sourceOf`. */
-  readonly source?: TextStyle;
+  readonly source?: SourceStyle;
 }
 
 /** Someone who talks. `color` marks them in the app; the subtitle's own colours are in `style`. */
@@ -63,6 +72,8 @@ export interface Media {
   height: number;
   fps: number;
   hasAudio: boolean;
+  /** 0 when not known. */
+  sampleRate: number;
   direct: boolean;
 }
 

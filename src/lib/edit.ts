@@ -1,5 +1,5 @@
 // Every change to a document, as plain functions: old document in, new document out.
-import type { Clip, Doc, Line, Range, Speaker, Style, TextStyle } from "./types";
+import type { Clip, Doc, Line, Range, Place, Pos, SourceStyle, Speaker, Style, TextStyle } from "./types";
 
 export const MIN_LINE = 0.1;
 export const MIN_CLIP = 0.5;
@@ -83,8 +83,8 @@ export const linesAt = (lines: readonly Line[], t: number) => lines.filter((l) =
 // ---- speakers
 
 export const MAX_SPEAKERS = 9;
-/** Told apart easily next to each other, and dark enough to outline white text. */
-export const SPEAKER_COLORS = ["#5b3fd4", "#c8430a", "#0e7a6b", "#b3246f", "#7a6a00", "#8a4fae", "#8f2f22", "#3f7a1f", "#5e5570"] as const;
+/** Told apart easily next to each other, and dark enough to outline white text. What they look like in the app is in speaker-colors.ts. */
+export const SPEAKER_COLORS = ["#5b3fd4", "#0e7a6b", "#7a6a00", "#b3246f", "#c8430a", "#3f7a1f", "#8a4fae", "#8f2f22", "#5e5570"] as const;
 
 /** Add speakers until there are `count`. Each gets a row of their own above the last, so two can talk at once. */
 export function withSpeakers(doc: Doc, count: number): Doc {
@@ -123,13 +123,30 @@ export const speakerName = (doc: Doc, i: number) => doc.speakers[i]?.name.trim()
 export const styleOf = (doc: Doc, line: Line): Style => doc.speakers[speakerIndex(doc, line)]?.style ?? doc.style;
 
 /** The look of the original. Until it has one of its own, it is like the translation, but smaller. */
-export function sourceOf(style: Style): TextStyle {
-  const { font, size, weight, color, outlineColor, outlineWidth } = style;
-  return style.source ?? { font, size: Math.round(size * 0.6), weight, color, outlineColor, outlineWidth };
+export function sourceOf(style: Style): SourceStyle {
+  const { font, size, weight, color, outlineColor, outlineWidth, shadow } = style;
+  return style.source ?? { font, size: Math.round(size * 0.6), weight, color, outlineColor, outlineWidth, shadow };
 }
 
 /** Change the style of one speaker, or of the lines that have none. */
 export function updateStyle(doc: Doc, speaker: string | undefined, change: Partial<Style>): Doc {
   const s = doc.speakers.find((x) => x.id === speaker);
   return s ? updateSpeaker(doc, s.id, { style: { ...s.style, ...change } }) : { ...doc, style: { ...doc.style, ...change } };
+}
+
+/** Change the look or place of the original. */
+export function updateSource(doc: Doc, speaker: string | undefined, change: Partial<SourceStyle>): Doc {
+  const style = doc.speakers.find((s) => s.id === speaker)?.style ?? doc.style;
+  return updateStyle(doc, speaker, { source: { ...sourceOf(style), ...change } });
+}
+
+/** Which part of a text's width its place refers to. */
+export const ANCHOR = { left: 0, center: 0.5, right: 1 } as const;
+/** As in the exported file, standard places keep a twentieth of the width free at the sides. */
+export const anchorOf = (p: Place): number => (p.pos ? p.pos.x : 0.05 + 0.9 * ANCHOR[p.align]);
+
+/** Roughly where one line of text sits, as shares of the picture. `high` is the picture's height in subtitle units. */
+export function middleOf(p: Place, size: number, high: number): Pos {
+  const y = { top: p.margin + size / 2, middle: high / 2, bottom: high - p.margin - size / 2 }[p.row];
+  return p.pos ?? { x: anchorOf(p), y: y / high };
 }

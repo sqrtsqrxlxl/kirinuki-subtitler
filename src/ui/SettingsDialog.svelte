@@ -4,6 +4,7 @@
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import type { Provider } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   const services: [Provider, string][] = [["deepseek", "DeepSeek"], ["openai", "OpenAI"], ["anthropic", "Claude (Anthropic)"], ["custom", "Other"], ["local", "This computer"]];
   const saved = app.settings!;
@@ -34,7 +35,7 @@
       key = "";
       await app.reloadSettings();
       await api.testTranslation();
-      result = { ok: true, text: provider === "local" ? "Saved. You can make subtitles now." : "It works. You can make subtitles now." };
+      result = { ok: true, text: provider === "local" ? "Saved" : "It works" };
     } catch (err) {
       result = { ok: false, text: String(err) };
     }
@@ -48,65 +49,60 @@
 </script>
 
 <dialog bind:this={dialog} onclose={() => (app.settingsOpen = false)}>
+  <header>
+    <h2>Settings</h2>
+    <span class="grow"></span>
+    <button type="button" class="btn icon small" onclick={() => dialog.close()} aria-label="Close" title="Close"><Icon name="close" /></button>
+  </header>
   <form onsubmit={save}>
-    <header>
-      <h2>Settings</h2>
-      <span class="grow"></span>
-      <button type="button" class="btn bare" onclick={() => dialog.close()}>Close</button>
-    </header>
-
-    <p class="quiet">Translate with a key from an online service, which charges your account for what you use, or with a free model on this computer.</p>
     <fieldset>
-      <legend class="eyebrow">Translate with</legend>
+      <legend>Translate with</legend>
       {#each services as [id, name] (id)}
-        <label class="check"><input type="radio" bind:group={provider} value={id} onchange={() => (result = null)} />{name}</label>
+        <label class={["card", { chosen: provider === id }]}>
+          <input type="radio" bind:group={provider} value={id} onchange={() => (result = null)} /><span class="grow">{name}</span>
+          {#if id === "local" && !app.settings!.localReady}<span class="fact">5.1 GB</span>{:else if app.settings!.hasKey[id]}<Icon name="check" />{/if}
+        </label>
       {/each}
     </fieldset>
 
     {#if provider === "custom"}
-      <label class="stack"><span class="eyebrow">Address</span><input class="field mono" bind:value={custom.baseUrl} placeholder="http://localhost:1234/v1" /></label>
-      <label class="stack"><span class="eyebrow">Model name</span><input class="field mono" bind:value={custom.model} /></label>
-      <fieldset>
-        <legend class="eyebrow">Format</legend>
-        <label class="check"><input type="radio" bind:group={custom.anthropic} value={false} />OpenAI</label>
-        <label class="check"><input type="radio" bind:group={custom.anthropic} value={true} />Anthropic</label>
-      </fieldset>
+      <label class="stack"><span>Address</span><input class="field" bind:value={custom.baseUrl} placeholder="http://localhost:1234/v1" spellcheck="false" /></label>
+      <label class="stack"><span>Model</span><input class="field" bind:value={custom.model} spellcheck="false" /></label>
+      <div class="formats" role="radiogroup" aria-label="Format">
+        <label class="check"><input type="radio" bind:group={custom.anthropic} value={false} />OpenAI format</label>
+        <label class="check"><input type="radio" bind:group={custom.anthropic} value={true} />Anthropic format</label>
+      </div>
     {/if}
-    {#if provider === "local"}
-      <p class="quiet">
-        Nothing to pay and no key needed. It works best with a graphics card that has 8 GB of memory; without one it is slow.
-        {#if !app.settings!.localReady}The model (5.1 GB) downloads the first time you make subtitles.{/if}
-      </p>
-    {:else}
-      <label class="stack">
-        <span class="eyebrow">API key{provider === "custom" ? " (if it needs one)" : ""}</span>
-        <input class="field mono" type="password" autocomplete="off" bind:value={key} oninput={pasted} placeholder={hasKey ? "A key is saved. Type to replace it." : "Paste your key"} />
-        <span class="quiet">Kept only on this computer, in the app's settings file.</span>
-      </label>
+    {#if provider !== "local"}
+      <label class="stack"><span>API key</span><input class="field" type="password" autocomplete="off" bind:value={key} oninput={pasted} placeholder={hasKey ? "••••••••••••••••" : ""} /></label>
     {/if}
 
-    <div class="row">
-      <button class="btn primary" disabled={busy || (!hasKey && !key.trim() && provider !== "custom" && provider !== "local")}>{busy ? "Checking" : provider === "local" ? "Save" : "Save and check"}</button>
+    <div class="save">
       {#if result}<span class={["result", { ok: result.ok }]} role="status">{result.text}</span>{/if}
+      <button class="btn primary" disabled={busy || (!hasKey && !key.trim() && provider !== "custom" && provider !== "local")}>{busy ? "Checking" : "Save"}</button>
     </div>
-
-    <footer class="quiet">
-      <span>Version {app.settings!.version}</span>
-      <span class="grow"></span>
-      <button type="button" class="btn" onclick={showLog}>Show log file</button>
-    </footer>
   </form>
+  <footer>
+    <span>Version {app.settings!.version}</span>
+    <span class="grow"></span>
+    <button type="button" class="btn small" onclick={showLog}>Show log file</button>
+  </footer>
 </dialog>
 
 <style>
-  dialog { width: 520px; padding: 0; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); }
-  dialog::backdrop { background: rgb(13 9 24 / 0.55); }
-  form { display: grid; gap: 18px; padding: 24px; }
-  header, footer, .row { display: flex; align-items: center; gap: 12px; }
-  footer { border-top: 1px solid var(--hair); padding-top: 16px; }
-  h2 { font-size: 18px; }
-  fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  dialog { width: 460px; }
+  form { display: grid; gap: 14px; padding: 16px; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+  legend, .stack span { font-size: 12px; font-weight: 600; color: var(--ink-3); }
   legend { padding: 0; margin-bottom: 8px; }
-  .result { color: var(--orange-ink); user-select: text; overflow-wrap: anywhere; }
-  .result.ok { color: var(--aqua-ink); }
+  .card { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 5px; background: var(--well); border: 1px solid var(--line); font-weight: 600; }
+  .card:hover { border-color: var(--btn-line); }
+  .card.chosen { background: var(--selected); border-color: var(--violet); }
+  .card :global(svg) { color: var(--violet); }
+  .fact { padding: 1px 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; color: var(--ink-2); }
+  .formats { display: flex; gap: 20px; }
+  .save { display: flex; align-items: center; justify-content: end; gap: 14px; }
+  .result { flex: 1; color: var(--warning); font-weight: 600; user-select: text; overflow-wrap: anywhere; }
+  .result.ok { color: var(--ink); }
+  footer { display: flex; align-items: center; height: 42px; padding: 0 8px 0 16px; background: var(--head); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
 </style>

@@ -96,6 +96,8 @@ pub struct Style {
     pub color: String,
     pub outline_color: String,
     pub outline_width: f64,
+    /// How far the shadow falls; 0 is none.
+    pub shadow: f64,
     /// With `align`, one of the nine standard places. Before 0.7 this was `top`, yes or no.
     #[serde(alias = "top", deserialize_with = "row")]
     pub row: Row,
@@ -111,6 +113,16 @@ pub struct Style {
     pub source: Option<TextStyle>,
 }
 
+/// Where the original goes when it has a place of its own, instead of under the translation.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Place {
+    pub align: Align,
+    pub row: Row,
+    pub margin: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<Pos>,
+}
+
 /// The look of the original line; everything else about it comes from its `Style`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +133,10 @@ pub struct TextStyle {
     pub color: String,
     pub outline_color: String,
     pub outline_width: f64,
+    #[serde(default)]
+    pub shadow: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
 }
 
 impl Style {
@@ -133,6 +149,8 @@ impl Style {
             color: self.color.clone(),
             outline_color: self.outline_color.clone(),
             outline_width: self.outline_width,
+            shadow: self.shadow,
+            place: None,
         })
     }
 }
@@ -147,6 +165,7 @@ impl Default for Style {
             color: "#FFFFFF".into(),
             outline_color: "#000000".into(),
             outline_width: 4.0,
+            shadow: 0.0,
             row: Row::Bottom,
             margin: 48.0,
             pos: None,
@@ -216,6 +235,9 @@ pub struct Media {
     pub height: u32,
     pub fps: f64,
     pub has_audio: bool,
+    /// Of the video's own sound. 0 when not known.
+    #[serde(default)]
+    pub sample_rate: u32,
     /// The original file plays in the app window without a converted copy.
     pub direct: bool,
 }

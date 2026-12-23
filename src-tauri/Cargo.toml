@@ -1,6 +1,6 @@
 [package]
 name = "subtitler"
-version = "0.7.0"
+version = "0.8.0"
 description = "Cut, transcribe, translate and subtitle Japanese clips"
 edition = "2021"
 license = "GPL-3.0-only"

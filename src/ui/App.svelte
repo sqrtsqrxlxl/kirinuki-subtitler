@@ -6,6 +6,7 @@
   import { app } from "../lib/app.svelte";
   import { Session } from "../lib/session.svelte";
   import Home from "./Home.svelte";
+  import Icon from "./Icon.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import Workspace from "./Workspace.svelte";
 
@@ -77,16 +78,18 @@
 {#if app.notice}
   <div class={["notice", { bad: app.notice.bad }]} role={app.notice.bad ? "alert" : "status"}>
     <span>{app.notice.text}</span>
-    <button class="btn bare" onclick={() => (app.notice = null)}>Close</button>
+    {#if app.notice.action}<button class="btn small" onclick={app.notice.action.run}>{app.notice.action.name}</button>{/if}
+    <button class="btn icon small" onclick={() => (app.notice = null)} aria-label="Close" title="Close"><Icon name="close" /></button>
   </div>
 {/if}
 
 <style>
+  /* Over the empty middle of the main panel's header, clear of the tabs and the buttons. */
   .notice {
-    position: fixed; left: 50%; top: 3px; transform: translateX(-50%); z-index: 30; max-width: min(720px, 90vw);
-    display: flex; align-items: center; gap: 16px; padding: 3px 6px 3px 16px;
-    background: var(--surface); border: 1px solid var(--ink); border-left: 6px solid var(--aqua);
+    position: fixed; left: 58%; top: 54px; transform: translateX(-50%); z-index: 30; max-width: min(600px, 90vw);
+    display: flex; align-items: center; gap: 8px; padding: 4px 5px 4px 13px;
+    background: var(--panel); border: 1px solid var(--aqua-line); border-radius: var(--radius); box-shadow: var(--panel-shadow), inset 4px 0 0 var(--aqua);
   }
-  .notice.bad { border-left-color: var(--orange); }
-  .notice span { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; }
+  .notice.bad { border-color: var(--orange-line); box-shadow: var(--panel-shadow), inset 4px 0 0 var(--orange); }
+  .notice span { flex: 1; white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; font-weight: 500; }
 </style>

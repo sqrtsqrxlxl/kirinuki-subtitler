@@ -5,8 +5,9 @@
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { isProjectFile, pickProject, pickProjectTarget, pickVideo, withoutEnding } from "../lib/project-file";
-  import { formatTime } from "../lib/time";
+  import { formatLength } from "../lib/time";
   import type { ProjectSummary } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   let { onopen }: { onopen: (id: string) => void } = $props();
   let projects = $state.raw<ProjectSummary[]>([]);
@@ -66,65 +67,63 @@
   });
 </script>
 
-<main>
+<div class="shell">
+  <div class="band"></div>
   <header>
-    <h1>Subtitler<i>.</i></h1>
+    <h1>Subtitler</h1>
     <span class="grow"></span>
-    <button class="btn" onclick={() => (app.settingsOpen = true)}>Settings</button>
+    <button class="btn icon" onclick={() => (app.settingsOpen = true)} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
   </header>
-  <div class="band"><span></span><span></span><span></span><span></span></div>
-
-  <div class={["start", { dragging }]}>
-    <button onclick={newProject}><strong>New project</strong></button>
-    <button onclick={openProject}><strong>Open project</strong></button>
-  </div>
-
-  {#if projects.length}
-    <h2 class="eyebrow">Recent projects</h2>
+  <main class={["panel main", { dragging }]}>
+    <header>
+      <h2>Projects</h2>
+      <span class="grow"></span>
+      <button class="btn" onclick={openProject}><Icon name="folder" />Open project</button>
+      <button class="btn primary" onclick={newProject}><Icon name="plus" />New project</button>
+    </header>
     <ul>
       {#each projects as p (p.id)}
         <li>
           <button class="project" onclick={() => enter(p)} title={p.file}>
-            <img src="{app.settings!.mediaUrl}/{p.id}/thumb" alt="" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = "hidden")} />
-            <span class="name">{p.name}</span>
-            <span class="quiet">
-              {#if p.fileMissing}The project file has moved{:else if p.videoMissing}The video file has moved{:else}
-                {p.clips} {p.clips === 1 ? "clip" : "clips"}, {p.lines} {p.lines === 1 ? "line" : "lines"}
-              {/if}
+            <span class="picture">
+              <Icon name="film" size={32} />
+              <img src="{app.settings!.mediaUrl}/{p.id}/thumb" alt="" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = "hidden")} />
+              {#if p.duration}<span class="length">{formatLength(p.duration)}</span>{/if}
             </span>
-            <span class="mono quiet">{p.duration ? formatTime(p.duration) : ""}</span>
-            <span class="quiet">{new Date(p.updatedMs).toLocaleDateString()}</span>
+            <span class="text">
+              <span class="name cut">{p.name}</span>
+              {#if p.fileMissing || p.videoMissing}<span class="moved"><Icon name="warning" size={14} />{p.fileMissing ? "Project" : "Video"} not found</span>
+              {:else}<span class="date">{new Date(p.updatedMs).toLocaleDateString()}</span>{/if}
+            </span>
           </button>
-          <button class="btn bare" onclick={() => remove(p)} aria-label="{p.file ? 'Remove' : 'Delete'} {p.name}">{p.file ? "Remove" : "Delete"}</button>
+          <button class="btn icon small remove" onclick={() => remove(p)} aria-label="{p.file ? 'Remove' : 'Delete'} {p.name}" title={p.file ? "Remove from this list" : "Delete"}><Icon name={p.file ? "close" : "trash"} /></button>
         </li>
       {/each}
     </ul>
-  {/if}
-</main>
+  </main>
+</div>
 
 <style>
-  main { height: 100%; overflow-y: auto; padding: 32px max(32px, calc(50vw - 480px)); display: grid; gap: 20px; align-content: start; }
-  header { display: flex; align-items: center; }
-  h1 { font-size: 24px; letter-spacing: -0.02em; }
-  h1 i { font-style: normal; color: var(--orange); }
-  .band { height: 6px; display: grid; grid-template-columns: 3fr 2.2fr 1.4fr 1.6fr; }
-  .band span:nth-child(1) { background: var(--violet); }
-  .band span:nth-child(2) { background: var(--lilac); }
-  .band span:nth-child(3) { background: var(--orange); }
-  .band span:nth-child(4) { background: var(--aqua); }
-  .start { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  .start button { display: grid; gap: 4px; place-content: center; text-align: center; height: 140px; background: var(--surface); border: 1px solid var(--ink); }
-  .start strong { font-size: 20px; }
-  .start button:hover, .dragging button { background: var(--lilac-soft); }
-  .dragging button { outline: 3px solid var(--aqua); }
-  h2 { margin-top: 12px; }
-  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair); }
-  li { display: flex; align-items: center; border-bottom: 1px solid var(--hair); }
+  .shell { height: 100%; display: flex; flex-direction: column; }
+  .shell > header { flex: none; display: flex; align-items: center; height: 47px; padding: 0 8px 0 14px; }
+  h1 { font-size: 15px; font-weight: 700; }
+  main { flex: 1; margin: 0 var(--gap) var(--gap); }
+  .dragging { box-shadow: var(--panel-shadow), 0 0 0 3px var(--aqua); }
+  ul { flex: 1; min-height: 0; overflow: hidden auto; list-style: none; margin: 0; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-content: start; gap: 14px; }
+  li { position: relative; min-width: 0; }
   .project {
-    flex: 1; min-width: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr) 170px 80px 90px; gap: 16px; align-items: center;
-    padding: 8px 0; background: none; border: 0; text-align: left;
+    width: 100%; display: block; padding: 0; text-align: left; overflow: hidden; background: var(--btn-fill); border: 1px solid var(--btn-line); border-radius: var(--radius);
+    box-shadow: inset 0 1px 0 var(--btn-shine), var(--btn-shadow); transition: border-color 0.1s, box-shadow 0.1s;
   }
-  .project:hover { background: var(--lilac-soft); }
-  img { width: 96px; height: 54px; object-fit: cover; background: var(--well); display: block; }
-  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .project:hover { border-color: var(--violet); box-shadow: var(--btn-shadow), var(--halo); }
+  .project:active { filter: brightness(0.94); }
+  .picture { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--stage); color: #51467a; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .length { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px; background: rgb(7 5 13 / 0.85); color: #f2eefb; font-size: 12px; font-weight: 600; }
+  .text { display: grid; gap: 2px; padding: 9px 12px 10px; }
+  .name { font-size: 14px; font-weight: 600; }
+  .date, .moved { font-size: 12px; color: var(--ink-3); }
+  .moved { display: flex; align-items: center; gap: 5px; color: var(--warning); font-weight: 600; }
+  .remove { position: absolute; right: 7px; top: 7px; opacity: 0; }
+  li:hover .remove, .remove:focus-visible { opacity: 1; }
 </style>

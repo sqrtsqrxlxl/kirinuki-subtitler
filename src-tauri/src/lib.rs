@@ -110,10 +110,14 @@ async fn prepare_media(app: AppHandle, state: State<'_, App>, job: String, id: S
         let project = store.load(&id)?;
         let video = Path::new(&project.video_path);
         store::check_video(video)?;
-        if let (Some(media), false) = (store.media(&id), force) {
+        let dir = store.dir(&id)?;
+        if let (Some(mut media), false) = (store.media(&id), force) {
+            if media.has_audio && media.sample_rate == 0 {
+                media.sample_rate = ffmpeg::sample_rate(video).await.unwrap_or(0);
+                store::write_json(&dir.join("media.json"), &media)?;
+            }
             return Ok(media);
         }
-        let dir = store.dir(&id)?;
         let media = ffmpeg::prepare(&job, video, &dir, force).await?;
         if media.has_audio {
             let (wav, out) = (dir.join("audio.wav"), dir.join("peaks.bin"));

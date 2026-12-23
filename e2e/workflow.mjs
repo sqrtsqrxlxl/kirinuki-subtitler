@@ -69,6 +69,10 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const find = async (xpath) => (await wd("POST", `/session/${sid}/element`, { using: "xpath", value: xpath }))[ELEMENT];
 const click = async (xpath) => wd("POST", `/session/${sid}/element/${await find(xpath)}/click`, {});
 const button = (text) => click(`//button[contains(normalize-space(.), "${text}")]`);
+const tab = (name) => click(`//button[@role='tab' and normalize-space(.)='${name}']`);
+const labelled = (name) => click(`//button[@aria-label="${name}"]`);
+/** 0 shows the whole video, 1 single frames. */
+const zoom = (to) => js("const z = document.querySelector('.zoom'); z.value = arguments[0]; z.dispatchEvent(new Event('input', { bubbles: true }))", to);
 const type = async (xpath, text) => wd("POST", `/session/${sid}/element/${await find(xpath)}/value`, { text });
 const keys = (...ks) => wd("POST", `/session/${sid}/actions`, {
   actions: [{ type: "key", id: "k", actions: [...ks.map((k) => ({ type: "keyDown", value: k })), ...ks.reverse().map((k) => ({ type: "keyUp", value: k }))] }],
@@ -121,10 +125,14 @@ try {
   let doc = await saved(id);
   assert.equal(doc.clips.length, 1);
   assert.equal(doc.clips[0].start, 0);
-  await button("Whole video");
+  await zoom(0);
   const dur = (await js("return document.querySelector('video').duration"));
+  /** Middle of a speaker's track, counted from the top. */
+  const trackY = (n) => rows[n];
+  let rows = [];
+  const measure = async () => (rows = await js("return [...document.querySelectorAll('.names .track')].map(e => { const r = e.getBoundingClientRect(); return r.y + r.height / 2 })"));
   const px = (t) => box.x + (t / dur) * box.w;
-  await drag(px(40), box.y + 32, px(62), box.y + 32);
+  await drag(px(40), box.y + 46, px(62), box.y + 46);
   doc = await saved(id);
   assert.equal(doc.clips.length, 2);
   assert.ok(Math.abs(doc.clips[1].start - 40) < 0.5 && Math.abs(doc.clips[1].end - 62) < 0.5, JSON.stringify(doc.clips));
@@ -133,14 +141,14 @@ try {
 
   // A bad key is reported before any transcribing, and nothing is lost.
   keyOk = false;
-  await button("Make subtitles for 2 clips");
+  await button("Make subtitles");
   await until("key error", () => bodyHas("did not accept the API key"));
   assert.equal((await saved(id)).lines.length, 0);
   keyOk = true;
   pass("a bad key is explained at once");
 
   breakNext = 1;
-  await button("Make subtitles for 2 clips");
+  await button("Make subtitles");
   await until("progress", () => js("return !!document.querySelector('.job')"));
   await until("subtitles", () => bodyHas("Made "), 300);
   doc = await saved(id);
@@ -153,9 +161,10 @@ try {
 
   // The two bugs that lost work in the old app.
   const before = doc.lines[0].target;
-  const target = "(//textarea[@data-field='target'])[1]";
+  const target = "//textarea[@data-field='target']";
+  await click("(//div[@data-line])[1]");
   await type(target, "改");
-  await button("3 Style");
+  await tab("Style");
   await js("const s = document.querySelector('select[aria-label=Weight]'); s.value = '400'; s.dispatchEvent(new Event('change', { bubbles: true }))");
   doc = await saved(id);
   assert.ok(doc.lines[0].target.includes("改"), "text edit lost by a style change");
@@ -172,16 +181,18 @@ try {
   pass("edits survive a quick style change, and undo stays undone");
 
   // Retime by dragging the end of the first line, split, merge, delete.
-  await button("2 Subtitles");
+  await tab("Subtitles");
   doc = await saved(id);
   const l = doc.lines[0];
-  await drag(px(l.end) - 1, box.y + 200, px(l.end) - 1 - box.w * 0.004, box.y + 200);
+  await measure();
+  await drag(px(l.end) - 1, trackY(0), px(l.end) - 1 - box.w * 0.004, trackY(0));
   let now = await saved(id);
   assert.ok(now.lines[0].end < l.end && now.lines[0].start === l.start, `${l.end} -> ${now.lines[0].end}`);
   await keys(CTRL, "z");
   assert.equal((await saved(id)).lines[0].end, l.end);
-  await click("(//div[@data-line])[1]//textarea");
-  await button("Split");
+  await click("(//div[@data-line])[1]//span[@data-text='target'] | (//div[@data-line])[1]//textarea");
+  assert.equal(await js("return document.activeElement.dataset.field"), "target");
+  await keys(CTRL, "\uE007");
   now = await saved(id);
   assert.equal(now.lines.length, doc.lines.length + 1);
   assert.equal(now.lines[0].source + now.lines[1].source, l.source);
@@ -195,9 +206,9 @@ try {
   pass("lines can be retimed, split, merged and deleted, and all of it undone");
 
   // Blank one translation and fill it in again.
+  await click("(//div[@data-line])[1]");
   await type(target, `${CTRL}a${CTRL}\uE003`);
-  await until("missing notice", () => bodyHas("no translation"));
-  await button("Translate missing");
+  await button("Translate");
   await until("filled in", async () => (await saved(id)).lines[0].target === "补上的译文");
   pass("missing translations can be filled in on their own");
 
@@ -232,7 +243,8 @@ try {
   assert.equal(doc.lines[1].speaker, doc.speakers[1].id);
   const geometry = () => js("const r=document.querySelector('canvas').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width}");
   let area = await geometry();
-  const track = (n) => area.y + 180 + 30 * n + 15; // no speaker, 1, 2
+  await measure();
+  const track = trackY; // no speaker, 1, 2
   const at = (l) => area.x + (((l.start + l.end) / 2) / dur) * area.w;
   const before3 = doc.lines[2];
   await drag(at(doc.lines[2]), track(0), at(doc.lines[2]), track(1));
@@ -271,18 +283,18 @@ try {
   await sleep(300);
   both = await onVideo();
   assert.ok(Math.abs(both.find((b) => b.id === three.id).x - (mine.x - 60)) < 2);
-  await click("//button[contains(@class,'chosen')]");
+  await click("(//div[@class[contains(.,'names')]]//button[contains(@class,'who')])[2]");
   // A free place is none of the nine standard ones.
-  await until("the speaker's style", () => js("return document.querySelectorAll('.places button').length === 9 && !document.querySelector('.places [aria-checked=true]')"));
+  await until("the speaker's style", () => js("return document.querySelectorAll('.places button').length === 18 && !document.querySelector('.places [aria-checked=true]')"));
   await sleep(300);
   await shot("4c-speaker-style");
   // Alignment holds the text by its edge; the playback bar and timeline move together.
   const held = (await onVideo()).find((b) => b.id === three.id);
-  await click("//button[@aria-label='Left']");
+  await click("(//button[@aria-label='Left'])[1]");
   assert.equal((await saved(id)).speakers[0].style.align, "left");
   await sleep(200);
   assert.ok((await onVideo()).find((b) => b.id === three.id).x > held.x + 10);
-  await click("//button[@aria-label='Centre']");
+  await click("(//button[@aria-label='Centre'])[1]");
   // Japanese has a look of its own, and the nine places work.
   await click("//input[@aria-label='Show the Japanese']");
   await js("const e = document.querySelector('[data-language=source] input[aria-label=\"Text colour\"]'); e.value = '#ffee00'; e.dispatchEvent(new Event('input', { bubbles: true }))");
@@ -292,12 +304,22 @@ try {
   assert.ok(!doc.speakers[1].style.source && !doc.speakers[1].style.bilingual);
   await sleep(300);
   await shot("4e-languages");
-  await click("//button[@aria-label='Top right']");
+  await click("(//button[@aria-label='Top right'])[1]");
   await sleep(200);
   const corner = (await onVideo()).find((b) => b.id === three.id);
   assert.ok(corner.x > held.x + 50 && corner.y < held.y - 50, JSON.stringify([held, corner]));
+  // The Japanese can go somewhere else, and back.
+  await click("(//button[@aria-label='Bottom left'])[2]");
+  assert.equal((await saved(id)).speakers[0].style.source.place.row, "bottom");
+  await until("the Japanese on its own", async () => { const [a, b] = ["", ":source"].map((x) => three.id + x); const all = await onVideo(); return all.find((i) => i.id === b)?.y > all.find((i) => i.id === a)?.y + 100; });
+  await click("(//section[@data-language='source']//input[@type='checkbox' and contains(@class,'switch')])[2]");
+  assert.equal((await saved(id)).speakers[0].style.source.shadow, 4);
+  await sleep(200);
+  await shot("4f-apart");
+  await click("(//button[@aria-label='Bottom left'])[2]");
+  assert.ok(!(await saved(id)).speakers[0].style.source.place);
   await js("document.activeElement.blur()");
-  await keys(CTRL, "z");
+  for (let i = 0; i < 4; i++) await keys(CTRL, "z");
   assert.ok((await saved(id)).speakers[0].style.pos);
   const bar = await js("const r=document.querySelector('.scrub').getBoundingClientRect(); return {x:r.x,y:r.y+r.height/2,w:r.width}");
   const was = await js("return document.querySelector('video').currentTime");
@@ -306,7 +328,7 @@ try {
   assert.ok(Math.abs((await js("return document.querySelector('video').currentTime")) - dur / 2) < 1);
   await js("document.activeElement.blur()");
   await keys("\uE013"); await keys("\uE015");
-  await button("Frames");
+  await zoom(1);
   await sleep(1200);
   await shot("4d-frames");
   assert.equal(await js("return document.querySelector('.notice.bad')?.innerText ?? ''"), "");
@@ -314,13 +336,13 @@ try {
   await keys(".");
   await sleep(200);
   assert.ok(Math.abs((await js("return document.querySelector('video').currentTime")) - t1 - 1 / 30) < 0.02);
-  await button("Whole video");
+  await zoom(0);
   await sleep(800);
   pass("speakers have tracks, overlap on screen, and can be placed freely");
 
-  await button("4 Export");
+  await tab("Export");
   await shot("5-export");
-  for (const kind of ["SRT file", "ASS file", "Video with subtitles"]) {
+  for (const kind of ["Subtitles only", "Subtitles with styles", "Video with subtitles"]) {
     await click(`//label[contains(.,'${kind}')]/input`);
     const n = readdirSync(out).length;
     await button("Export 2 clips");
@@ -335,7 +357,7 @@ try {
   await shot("6-exported");
   pass(`exported ${files.join(", ")}`);
 
-  await button("Projects");
+  await labelled("Projects");
   await until("home", () => js("return !!document.querySelector('.project')"));
   await sleep(400);
   await shot("7-home");
@@ -353,7 +375,7 @@ try {
   assert.ok(existsSync(copy));
   pass("a project reopens at once with its work, and its file can be copied");
 
-  await click("//button[normalize-space(.)='Settings']");
+  await labelled("Settings");
   await sleep(200);
   await shot("8-settings");
   assert.ok(existsSync(join(data, "log.txt")));
@@ -364,14 +386,14 @@ try {
     await sleep(300);
     await shot("9-local-settings");
     await click("//button[normalize-space(.)='Save']");
-    await until("saved", () => bodyHas("Saved."));
-    await button("Close");
+    await until("saved", () => js("return document.querySelector('dialog .result.ok')?.innerText === 'Saved'"));
+    await labelled("Close");
     llm.close();
-    await click("//button[normalize-space(.)='1 Clips']");
-    await button("Whole video");
+    await tab("Clips");
+    await zoom(0);
     area = await geometry();
-    await drag(area.x + (72 / dur) * area.w, area.y + 32, area.x + (100 / dur) * area.w, area.y + 32);
-    await button("Make subtitles for 1 clip");
+    await drag(area.x + (72 / dur) * area.w, area.y + 46, area.x + (100 / dur) * area.w, area.y + 46);
+    await button("Make subtitles");
     await until("local subtitles", () => bodyHas("Made "), 200);
     const made = (await saved(id)).lines.filter((l) => l.start > 70);
     for (const l of made) console.log("->", l.source, l.target);

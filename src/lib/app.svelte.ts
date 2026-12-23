@@ -6,7 +6,13 @@ import type { Settings } from "./types";
 
 export type JobKind = "prepare" | "subtitles" | "translate" | "export";
 
+/** A button on a notice. */
+export interface Action { name: string; run: () => void }
+
 class AppState {
+  /** The colour scheme of the system. */
+  dark = $state(true);
+
   settings = $state.raw<Settings | null>(null);
   settingsOpen = $state(false);
   /** Whether the chosen way of translating has what it needs. */
@@ -14,10 +20,13 @@ class AppState {
     const s = this.settings;
     return !!s && (s.provider === "custom" || s.provider === "local" || !!s.hasKey[s.provider]);
   });
-  notice = $state.raw<{ text: string; bad: boolean } | null>(null);
+  notice = $state.raw<{ text: string; bad: boolean; action?: Action } | null>(null);
   job = $state<{ id: string; kind: JobKind; fraction: number; message: string; cancelling: boolean } | null>(null);
 
   async start() {
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    this.dark = scheme.matches;
+    scheme.addEventListener("change", () => (this.dark = scheme.matches));
     await listen<{ id: string; fraction: number; message: string }>("progress", ({ payload }) => {
       if (this.job?.id !== payload.id) return;
       this.job.fraction = payload.fraction;
@@ -30,8 +39,8 @@ class AppState {
     this.settings = await api.getSettings();
   }
 
-  tell(text: string) {
-    this.notice = { text, bad: false };
+  tell(text: string, action?: Action) {
+    this.notice = { text, bad: false, action };
   }
 
   fail(e: unknown) {

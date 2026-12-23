@@ -5,8 +5,12 @@
   import type { Session, Tab } from "../lib/session.svelte";
   import ClipsPanel from "./ClipsPanel.svelte";
   import ExportPanel from "./ExportPanel.svelte";
+  import Icon from "./Icon.svelte";
   import JobBar from "./JobBar.svelte";
+  import MarkPanel from "./MarkPanel.svelte";
+  import SavePanel from "./SavePanel.svelte";
   import Shortcuts from "./Shortcuts.svelte";
+  import SpeakersPanel from "./SpeakersPanel.svelte";
   import StylePanel from "./StylePanel.svelte";
   import SubtitlesPanel from "./SubtitlesPanel.svelte";
   import Timeline from "./Timeline.svelte";
@@ -15,7 +19,7 @@
   let { session, onhome }: { session: Session; onhome: () => void } = $props();
   let help = $state(false);
 
-  const tabs: [Tab, string][] = [["clips", "1 Clips"], ["subtitles", "2 Subtitles"], ["style", "3 Style"], ["export", "4 Export"]];
+  const tabs: [Tab, string][] = [["clips", "Clips"], ["subtitles", "Subtitles"], ["style", "Style"], ["export", "Export"]];
 
   async function relink() {
     const path = await pickVideo("Find the video");
@@ -42,7 +46,7 @@
 
   // ---- the divider between video and panel
 
-  const VIDEO_WIDTH = 460, SMALLEST = 260, PANEL = 400;
+  const VIDEO_WIDTH = 432, SMALLEST = 340, PANEL = 560;
   let main: HTMLElement | undefined = $state();
   let videoWidth = $state(Number(localStorage.videoWidth) || VIDEO_WIDTH);
   function setVideoWidth(px: number) {
@@ -86,6 +90,7 @@
     if (e.altKey) return;
     if (/^\d$/.test(key)) return done(() => session.assign(Number(key)));
     switch (key) {
+      case "escape": return done(() => (session.markIn = null));
       case " ": return done(() => (e.shiftKey ? session.togglePause() : session.toggle()));
       case "k": return done(() => session.togglePause());
       case "r": return done(() => session.line && session.playRange(session.line));
@@ -99,7 +104,7 @@
       case "]": return done(() => session.setLineEdge("end"));
       case "n": return done(() => session.addLine());
       case "m": return done(() => session.mergeLine());
-      case "delete": return done(() => (session.tab === "clips" ? undefined : session.deleteLine()));
+      case "delete": return done(() => (session.tab === "clips" ? session.removeClip() : session.deleteLine()));
       case "arrowup": return done(() => session.stepLine(-1));
       case "arrowdown": return done(() => session.stepLine(1));
       case "arrowleft": return done(() => session.seek(session.time - (e.shiftKey ? 1 : 5)));
@@ -113,24 +118,35 @@
 <svelte:window onkeydown={keydown} />
 
 <div class="shell">
+  <div class="band"></div>
   <header>
-    <button class="btn bare home" onclick={onhome}>← Projects</button>
-    <h1 title={session.name}>{session.name}</h1>
-    <span class={["quiet state", { failed: session.saveState === "failed" }]}>
-      {session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving" : "Not saved"}
-    </span>
-    <button class="btn bare" onclick={saveAs} title="Ctrl+Shift+S">Save as</button>
-    <span class="grow"></span>
-    <button class="btn" disabled={!session.canUndo} onclick={() => session.undo()} title="Ctrl+Z">Undo</button>
-    <button class="btn" disabled={!session.canRedo} onclick={() => session.redo()} title="Ctrl+Y">Redo</button>
-    <button class="btn" onclick={() => (help = true)}>Keys</button>
-    <button class="btn" onclick={() => (app.settingsOpen = true)}>Settings</button>
+    <div class="left">
+      <button class="btn icon" onclick={onhome} aria-label="Projects" title="Projects"><Icon name="back" /></button>
+      <h1 class="cut" title={session.name}>{session.name}</h1>
+    </div>
+    <div class="tabs" role="tablist">
+      {#each tabs as [id, name] (id)}
+        <button role="tab" aria-selected={session.tab === id} onclick={() => (session.tab = id)}>{name}</button>
+      {/each}
+    </div>
+    <div class="right">
+      <button class="btn icon" disabled={!session.canUndo} onclick={() => session.undo()} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
+      <button class="btn icon" disabled={!session.canRedo} onclick={() => session.redo()} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" /></button>
+      <button class="btn icon" onclick={saveAs} aria-label="Save as" title="Save as (Ctrl+Shift+S)"><Icon name="save" /></button>
+      <button class="btn icon" onclick={() => (help = true)} aria-label="Keys" title="Keys"><Icon name="keys" /></button>
+      <button class="btn icon" onclick={() => (app.settingsOpen = true)} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
+    </div>
   </header>
 
   {#if session.media}
     <div class="main" bind:this={main} style:--video="{videoWidth}px">
-      <VideoPane {session} media={session.media} />
-      <!-- A separator that can be moved is a control. -->
+      <div class="column">
+        <VideoPane {session} media={session.media} />
+        {#if session.tab === "clips"}<MarkPanel {session} />
+        {:else if session.tab === "export"}<SavePanel {session} />
+        {:else}<SpeakersPanel {session} />{/if}
+      </div>
+      <!-- The gap between the panels: a separator that can be moved is a control. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="divider" role="separator" aria-label="Size of the video" aria-orientation="vertical" aria-valuenow={videoWidth} tabindex="0"
@@ -139,21 +155,11 @@
         ondblclick={() => setVideoWidth(VIDEO_WIDTH)}
         onkeydown={dividerKey}
       ></div>
-      <section class="side">
-        <div class="tabs" role="tablist">
-          {#each tabs as [id, name] (id)}
-            <button role="tab" aria-selected={session.tab === id} onclick={() => (session.tab = id)}>{name}</button>
-          {/each}
-        </div>
-        <div class="tab-body">
-          {#if session.tab === "clips"}<ClipsPanel {session} />
-          {:else if session.tab === "subtitles"}<SubtitlesPanel {session} />
-          {:else if session.tab === "style"}<StylePanel {session} />
-          {:else}<ExportPanel {session} />{/if}
-        </div>
-      </section>
+      {#if session.tab === "clips"}<ClipsPanel {session} />
+      {:else if session.tab === "subtitles"}<SubtitlesPanel {session} />
+      {:else if session.tab === "style"}<StylePanel {session} />
+      {:else}<ExportPanel {session} />{/if}
     </div>
-    <JobBar />
     <Timeline {session} />
   {:else}
     <div class="waiting">
@@ -168,25 +174,41 @@
       {/if}
     </div>
   {/if}
+
+  <footer>
+    {#if session.media}
+      <span>{Number(session.fps.toFixed(3))} fps</span>
+      <span>{session.media.width} × {session.media.height}</span>
+      {#if session.media.sampleRate}<span>{session.media.sampleRate / 1000} kHz</span>{/if}
+      <span class="grow"></span>
+      <JobBar />
+    {/if}
+    <span class="grow"></span>
+    <span class={["state", { failed: session.saveState === "failed" }]}>
+      {session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving" : "Not saved"}
+    </span>
+  </footer>
 </div>
 
 {#if help}<Shortcuts onclose={() => (help = false)} />{/if}
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ink); background: var(--surface); }
-  h1 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .state { font-size: 12px; margin-left: 8px; white-space: nowrap; }
-  .state.failed { color: var(--orange-ink); font-weight: 700; }
-  .main { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--video), 100vw - 407px) 7px minmax(400px, 1fr); }
-  .divider { cursor: col-resize; background: var(--surface); border: solid var(--hair); border-width: 0 1px; touch-action: none; }
-  .divider:hover, .divider:active { background: var(--lilac); }
-  .side { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
-  .tabs { display: flex; border-bottom: 1px solid var(--hair); }
-  .tabs button { flex: 1; padding: 10px 4px; background: none; border: 0; border-bottom: 3px solid transparent; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-  .tabs button:hover { background: var(--lilac-soft); }
-  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--orange); }
-  .tab-body { flex: 1; min-height: 0; }
+  header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; height: 47px; padding: 0 8px; }
+  .left, .right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .right { justify-content: end; }
+  h1 { font-size: 15px; font-weight: 700; margin-left: 6px; }
+  .tabs { display: flex; gap: 2px; padding: 3px; border-radius: 7px; background: var(--well); border: 1px solid var(--line); box-shadow: var(--inset); }
+  .tabs button { height: 30px; padding: 0 20px; border: 0; border-radius: var(--radius-small); background: none; font-weight: 500; color: var(--ink-2); }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected="true"] { font-weight: 700; color: var(--on-violet); background: var(--violet-fill); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), var(--btn-shadow), var(--violet-glow); }
+  .main { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--video), 100vw - 580px) var(--gap) minmax(0, 1fr); padding: 0 var(--gap); }
+  /* The video keeps its shape; the panel under it takes what is left. */
+  .column { display: grid; grid-template-rows: minmax(150px, calc(min(var(--video), 100vw - 580px) * 9 / 16 + 57px)) minmax(134px, 1fr); gap: var(--gap); min-height: 0; overflow: clip; overflow-clip-margin: 20px; }
+  .divider { cursor: col-resize; touch-action: none; border-radius: 3px; }
+  .divider:hover, .divider:active { background: var(--violet); }
   .waiting { flex: 1; display: grid; gap: 14px; place-content: center; justify-items: center; }
   .row { display: flex; gap: 8px; }
+  footer { flex: none; display: flex; align-items: center; gap: 20px; height: 26px; padding: 0 12px; background: var(--head); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  .state.failed { color: var(--warning); font-weight: 700; }
 </style>

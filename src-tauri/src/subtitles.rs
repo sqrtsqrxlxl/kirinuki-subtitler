@@ -1,6 +1,6 @@
 //! Turning lines into SRT and ASS subtitle files.
 
-use crate::model::{Align, Doc, Line, Range, Row, Style, TextStyle};
+use crate::model::{Align, Doc, Line, Place, Pos, Range, Row, Style, TextStyle};
 
 /// Lines inside `range`, with times counted from its start.
 pub fn within(lines: &[Line], range: Range) -> Vec<Line> {
@@ -76,28 +76,34 @@ pub fn canvas(width: u32, height: u32) -> (u32, u32) {
 fn ass_override(t: &TextStyle) -> String {
     let color = |hex: &str| ass_color(hex).replacen("&H00", "&H", 1) + "&";
     let font = ass_text(&t.font.replace([',', '\n'], " "));
-    format!("{{\\fn{font}\\fs{}\\b{}\\1c{}\\3c{}\\bord{}}}", t.size, t.weight, color(&t.color), color(&t.outline_color), t.outline_width)
+    format!("{{\\fn{font}\\fs{}\\b{}\\1c{}\\3c{}\\bord{}\\shad{}}}", t.size, t.weight, color(&t.color), color(&t.outline_color), t.outline_width, t.shadow)
 }
 
 /// Left, middle and right on the bottom row of the keypad that ASS numbers positions by.
-fn column(style: &Style) -> u8 {
-    match style.align {
+fn column(align: Align) -> u8 {
+    match align {
         Align::Left => 1,
         Align::Center => 2,
         Align::Right => 3,
     }
 }
 
+/// The number of one of the nine standard places.
+fn keypad(align: Align, row: Row) -> u8 {
+    column(align) + match row { Row::Bottom => 0, Row::Middle => 3, Row::Top => 6 }
+}
+
 fn ass_style(name: &str, style: &Style, side: u32) -> String {
     format!(
-        "Style: {name},{font},{size},{color},{color},{outline},&H00000000,{bold},0,0,0,100,100,0,0,1,{ow},0,{align},{side},{side},{margin},1\n",
+        "Style: {name},{font},{size},{color},{color},{outline},&H00000000,{bold},0,0,0,100,100,0,0,1,{ow},{shadow},{align},{side},{side},{margin},1\n",
         font = style.font.replace([',', '\n'], " "),
         size = style.size,
         color = ass_color(&style.color),
         outline = ass_color(&style.outline_color),
         bold = if style.weight >= 600 { -1 } else { 0 },
         ow = style.outline_width,
-        align = column(style) + match style.row { Row::Bottom => 0, Row::Middle => 3, Row::Top => 6 },
+        shadow = style.shadow,
+        align = keypad(style.align, style.row),
         margin = style.margin.round() as i64,
     )
 }
@@ -130,10 +136,23 @@ pub fn ass(lines: &[Line], doc: &Doc, width: u32, height: u32) -> String {
         let (speaker, style) = doc.style_of(line);
         let Some((top, below)) = texts(line, style) else { continue };
         let source = style.source_style();
-        let mut text = String::new();
-        if let Some(p) = line.pos.or(style.pos) {
-            text += &format!("{{\\an{}\\pos({:.0},{:.0})}}", column(style) + 3, p.x * w as f64, p.y * h as f64);
+        let (style_name, name) = speaker.map_or(("Default", String::new()), |i| (names[i].as_str(), plain(&doc.speakers[i].name)));
+        let mut say = |margin: i64, text: &str| {
+            out += &format!("Dialogue: 0,{},{},{style_name},{name},0,0,{margin},,{text}\n", time(line.start), time(line.end));
+        };
+        let at = |align, p: Pos| format!("{{\\an{}\\pos({:.0},{:.0})}}", column(align) + 3, p.x * w as f64, p.y * h as f64);
+        // The original apart from the translation, when it has a place of its own.
+        let apart = |text: &str, to: Place| match to.pos {
+            Some(p) => (0, format!("{}{}{}", at(to.align, p), ass_override(&source), ass_text(text))),
+            // A margin of 0 would mean the style's.
+            None => ((to.margin.round() as i64).max(1), format!("{{\\an{}}}{}{}", keypad(to.align, to.row), ass_override(&source), ass_text(text))),
+        };
+        if let (true, Some(to)) = (line.target.trim().is_empty(), source.place) {
+            let (margin, text) = apart(top, to);
+            say(margin, &text);
+            continue;
         }
+        let mut text = line.pos.or(style.pos).map_or(String::new(), |p| at(style.align, p));
         if line.target.trim().is_empty() {
             text += &ass_override(&source);
         } else if !matches!(style.weight, 400 | 700) {
@@ -141,11 +160,18 @@ pub fn ass(lines: &[Line], doc: &Doc, width: u32, height: u32) -> String {
             text += &format!("{{\\b{}}}", style.weight);
         }
         text += &ass_text(top);
-        if let Some(below) = below {
-            text += &format!("\\N{}{}", ass_override(&source), ass_text(below));
+        match (below, source.place) {
+            (Some(below), None) => {
+                text += &format!("\\N{}{}", ass_override(&source), ass_text(below));
+                say(0, &text);
+            }
+            (Some(below), Some(to)) => {
+                say(0, &text);
+                let (margin, text) = apart(below, to);
+                say(margin, &text);
+            }
+            _ => say(0, &text),
         }
-        let (style_name, name) = speaker.map_or(("Default", String::new()), |i| (names[i].as_str(), plain(&doc.speakers[i].name)));
-        out += &format!("Dialogue: 0,{},{},{style_name},{name},0,0,0,,{text}\n", time(line.start), time(line.end));
     }
     out
 }
@@ -153,7 +179,7 @@ pub fn ass(lines: &[Line], doc: &Doc, width: u32, height: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Pos, Speaker};
+    use crate::model::Speaker;
 
     fn line(start: f64, end: f64, source: &str, target: &str) -> Line {
         Line { id: "x".into(), start, end, source: source.into(), target: target.into(), speaker: None, pos: None }
@@ -221,12 +247,26 @@ mod tests {
 
     #[test]
     fn the_original_has_its_own_look() {
-        let source = TextStyle { font: "Yu Gothic".into(), size: 40.0, weight: 400, color: "#FFEE00".into(), outline_color: "#112233".into(), outline_width: 2.5 };
+        let source = TextStyle { font: "Yu Gothic".into(), size: 40.0, weight: 400, color: "#FFEE00".into(), outline_color: "#112233".into(), outline_width: 2.5, shadow: 4.0, place: None };
         let doc = Doc { style: Style { bilingual: true, row: Row::Middle, source: Some(source), ..Style::default() }, ..Doc::default() };
         let out = ass(&[line(0.0, 1.0, "はい", "是"), line(2.0, 3.0, "はい", "")], &doc, 1920, 1080);
-        let look = "{\\fnYu Gothic\\fs40\\b400\\1c&H00EEFF&\\3c&H332211&\\bord2.5}はい";
+        let look = "{\\fnYu Gothic\\fs40\\b400\\1c&H00EEFF&\\3c&H332211&\\bord2.5\\shad4}はい";
         assert!(out.contains(&format!(",是\\N{look}")) && out.contains(&format!(",,{look}")), "{out}");
         assert!(out.contains(",0,5,96,96,48,1"), "{out}");
+    }
+
+    #[test]
+    fn the_original_can_go_somewhere_else() {
+        let to = Place { align: Align::Right, row: Row::Top, margin: 30.0, pos: None };
+        let with = |place| {
+            let style = Style { bilingual: true, ..Style::default() };
+            let source = Some(TextStyle { place: Some(place), ..style.source_style() });
+            ass(&[line(0.0, 1.0, "はい", "是"), line(2.0, 3.0, "ええ", "")], &Doc { style: Style { source, ..style }, ..Doc::default() }, 1920, 1080)
+        };
+        let out = with(to);
+        assert!(out.contains(",0,0,0,,是\n") && out.contains(",0,0,30,,{\\an9}{\\fn") && out.matches("Dialogue").count() == 3, "{out}");
+        let out = with(Place { pos: Some(Pos { x: 0.5, y: 0.25 }), ..to });
+        assert!(out.contains("{\\an6\\pos(960,270)}{\\fnMicrosoft"), "{out}");
     }
 
     #[test]

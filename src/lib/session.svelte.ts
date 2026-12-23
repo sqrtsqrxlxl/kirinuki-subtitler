@@ -1,11 +1,12 @@
 // One open project. The document lives here and only changes through `edit`.
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { app } from "./app.svelte";
 import * as edits from "./edit";
 import { History } from "./history";
 import { frameAt } from "./time";
 import { Saver, type SaveState } from "./saver";
-import type { Doc, Line, Media, Project, Range } from "./types";
+import type { Doc, Format, Line, Media, Project, Range } from "./types";
 
 export type Tab = "clips" | "subtitles" | "style" | "export";
 
@@ -26,6 +27,16 @@ export class Session {
   clipId = $state<string | null>(null);
   /** Whose style the Style step shows: a speaker's id, or none for lines without a speaker. */
   styleFor = $state<string | undefined>();
+  /** Speakers whose subtitles are not shown on the video for now, by id; "" is nobody's. Exports have them all. */
+  hidden = $state.raw<ReadonlySet<string>>(new Set());
+  /** Dragged edges stick to the playhead and to other lines. */
+  snap = $state(true);
+  /** What to export, and where to. */
+  exportWhole = $state(false);
+  exportFormat = $state<Format>("mp4");
+  exportFolder = $state(app.settings?.exportDir ?? "");
+  /** Clips left out of the export. */
+  exportSkipped = $state.raw<ReadonlySet<string>>(new Set());
   /** Start of a clip being marked, before its end is set. */
   markIn = $state<number | null>(null);
 
@@ -123,14 +134,20 @@ export class Session {
     this.tab = "subtitles";
   }
 
-  splitLine() {
+  /** Split the selected line at `at`, or where the playhead or the text cursor is. */
+  splitLine(at?: number) {
     const l = this.line;
     if (!l) return;
+    if (at !== undefined) return this.splitAt(l, at);
     const inside = this.time - l.start >= edits.MIN_LINE && l.end - this.time >= edits.MIN_LINE;
     // A cursor at the very start or end says nothing about where to split.
     const caret = this.caret && this.caret < l.target.length ? this.caret : undefined;
     const share = caret ? caret / l.target.length : 0.5;
-    const r = edits.splitLine(this.doc, l.id, inside ? this.time : l.start + (l.end - l.start) * share, caret);
+    this.splitAt(l, inside ? this.time : l.start + (l.end - l.start) * share, caret);
+  }
+
+  private splitAt(l: Line, t: number, caret?: number) {
+    const r = edits.splitLine(this.doc, l.id, t, caret);
     if (!r) return app.fail("This line is too short to split there.");
     this.edit(r.doc);
     this.lineId = r.id;
@@ -173,6 +190,17 @@ export class Session {
     this.edit(edits.addClip(this.doc, clip));
     this.clipId = clip.id;
     this.markIn = null;
+  }
+
+  /** A clip of up to a minute from the playhead on, to adjust from there. */
+  addClipHere() {
+    this.addClip({ start: this.time, end: this.time + 60 });
+  }
+
+  removeClip() {
+    if (!this.clipId) return;
+    this.edit(edits.removeClip(this.doc, this.clipId));
+    this.clipId = null;
   }
 
   selectLine(l: Line, seek = true) {
@@ -224,6 +252,18 @@ export class Session {
       this.returnTo = this.time;
       this.play();
     } else this.video.pause();
+  }
+
+  /** Play again from where playing began. */
+  replay() {
+    this.seek(this.returnTo);
+    if (this.video?.paused) this.play();
+  }
+
+  toggleHidden(speaker: string | undefined) {
+    const next = new Set(this.hidden);
+    if (!next.delete(speaker ?? "")) next.add(speaker ?? "");
+    this.hidden = next;
   }
 
   private stop() {
@@ -292,6 +332,21 @@ export class Session {
     this.previewVersion++;
   }
 
+  /** The clips that have no subtitles yet, or the whole video when there are no clips. */
+  get unmade(): readonly Range[] {
+    const { clips, lines } = this.doc;
+    if (!clips.length) return lines.length ? [] : [this.whole];
+    return clips.filter((c) => !lines.some((l) => edits.lineIn(l, c)));
+  }
+  get whole(): Range { return { start: 0, end: this.duration }; }
+
+  /** Make subtitles, after asking when that replaces some. */
+  async remake(ranges: readonly Range[]) {
+    const n = edits.linesIn(this.doc, ranges).length;
+    if (n && !(await ask(`This replaces the ${n} subtitle ${n === 1 ? "line" : "lines"} already there. You can undo it.`, { title: "Make subtitles again", okLabel: "Replace", cancelLabel: "Keep" }))) return;
+    await this.makeSubtitles(ranges);
+  }
+
   async makeSubtitles(ranges: readonly Range[]) {
     if (!app.canTranslate) {
       app.settingsOpen = true;
@@ -306,7 +361,7 @@ export class Session {
     const first = made.lines[0];
     if (first) this.selectLine(first);
     void app.reloadSettings();
-    if (made.problem) app.fail(`Some lines are not translated yet. ${made.problem} Use “Translate missing” to try them again.`);
+    if (made.problem) app.fail(`Some lines are not translated yet. ${made.problem} Press Translate to try them again.`);
     else app.tell(`Made ${made.lines.length} subtitle lines.`);
   }
 

@@ -131,7 +131,7 @@ test("lines of different speakers may overlap when merging and adding", () => {
 
 test("overlapping subtitles stack, and one that moved up stays up", () => {
   const [a, b, c] = [line("a", 0, 2), line("b", 1, 4), line("c", 3, 5)];
-  const box = (l: Line, more: Partial<Box> = {}): Box => ({ line: l, left: 0, width: 100, height: 80, row: "bottom", margin: 50, free: false, ...more });
+  const box = (l: Line, more: Partial<Box> = {}): Box => ({ key: l.id, line: l, left: 0, width: 100, height: 80, row: "bottom", margin: 50, free: false, ...more });
   // At 3.5 s only b and c show, but b still sits where a pushed it.
   expect(chain([a, b, c], [b, c])).toEqual([a, b, c]);
   expect([...place([box(a), box(b), box(c)], 1000)]).toEqual([["a", 870], ["b", 790], ["c", 870]]);

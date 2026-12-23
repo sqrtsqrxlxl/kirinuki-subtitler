@@ -3,7 +3,7 @@
 // those already there. Lines with a free position stay exactly where they were put.
 import type { Line, Row } from "./types";
 
-export interface Box { readonly line: Line; readonly left: number; readonly width: number; readonly height: number; readonly row: Row; readonly margin: number; readonly free: boolean }
+export interface Box { readonly key: string; readonly line: Line; readonly left: number; readonly width: number; readonly height: number; readonly row: Row; readonly margin: number; readonly free: boolean }
 
 /** The lines whose places decide where `shown` go: everything that was on screen when each appeared, and so on back. */
 export function chain(lines: readonly Line[], shown: readonly Line[]): Line[] {
@@ -19,7 +19,7 @@ export function chain(lines: readonly Line[], shown: readonly Line[]): Line[] {
 
 const comesBefore = (lines: readonly Line[], a: Line, b: Line) => a.start < b.start || (a.start === b.start && lines.indexOf(a) < lines.indexOf(b));
 
-/** Top edge of each box, by line id. `boxes` in order of appearance; free ones are left out. */
+/** Top edge of each box, by its key. `boxes` in order of appearance; free ones are left out. */
 export function place(boxes: readonly Box[], pictureHeight: number): Map<string, number> {
   const tops = new Map<string, number>();
   const placed: { box: Box; y: number }[] = [];
@@ -37,7 +37,7 @@ export function place(boxes: readonly Box[], pictureHeight: number): Map<string,
       }
     }
     placed.push({ box, y });
-    tops.set(box.line.id, y);
+    tops.set(box.key, y);
   }
   return tops;
 }

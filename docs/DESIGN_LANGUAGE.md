@@ -1,95 +1,53 @@
 # Subtitler design language
 
-This is the visual reference for anyone changing the Subtitler interface. It
-describes the existing visual language rather than proposing a redesign. Keep
-new work recognisably within it unless the project owner explicitly asks to
-change the direction.
+The look approved on 2026-12-23. New work should stay inside it. Every colour, shadow and
+size that is shared lives at the top of `src/app.css`, for light and dark.
 
-## Character
+## The knobs
 
-The site is **Swiss Modernist 2.0**: a clear editorial grid, strong alignment,
-visible construction lines, compact functional labels, and a small set of
-bright signal colours. It should feel like a carefully typeset production tool,
-not a rounded consumer dashboard.
+These are likely to be tuned, so each is one variable in `src/app.css`:
 
-The modern part comes from the responsive layout, dark-mode tokens, live media
-surfaces, and restrained colour mixing. The Swiss part comes from hierarchy,
-whitespace, square corners, thin rules, and letting layout do the organising.
+| Variable | What it changes |
+| --- | --- |
+| `--font` | All interface text. Segoe UI, the Windows system font, on trial since 2026-12-23. The drawings used Archivo (npm `@fontsource-variable/archivo`): to go back, install it, import it in `main.ts` and put it first in the list. |
+| `--gap` | Space between and around the panels. |
+| `--radius`, `--radius-small` | Corners of panels, and of buttons and fields. |
+| `--glow` | Strength of the glow on orange, violet, the playhead and the time display. 0 is none. |
 
-## Palette
+`SPECTROGRAM_ON_TOP` in `Timeline.svelte` swaps the spectrogram and the sound wave.
+The fonts of the subtitles themselves have nothing to do with any of this.
 
-The four-colour band at the top is an important identity element. In order, it
-is **violet → lilac → orange → aquamarine**. Preserve that order and use the
-colours as signals rather than decorative noise.
+## Rules
 
-| Token | Light value | Intended role |
-| --- | --- | --- |
-| `--paper` | `#F5F1FB` | Page field; the faintly tinted paper background. |
-| `--surface` | `#FFFFFF` | Panels, cards, and the main workspace frame. |
-| `--ink` | `#221A3E` | Primary text and decisive borders. |
-| `--ink-2` | `#6A5F8C` | Secondary labels and quieter metadata. |
-| `--hair` | `#D8CFEA` | Fine construction rules and control borders. |
-| `--violet` | `#5B3FD4` | First band segment and a strong structural accent. |
-| `--lilac` | `#CDB9F2` | Second band segment and softer selection emphasis. |
-| `--lilac-soft` | `#EAE2F8` | Recessed control and timeline background. |
-| `--orange` | `#FF5C1F` | Primary action, active tab, warning, focus, and playhead. |
-| `--aqua` | `#35D9C0` | Selection, success, and waveform/region accent. |
-| `--aqua-ink` | `#0E6B5E` | Readable dark text used with the aqua signal. |
+- **Nothing explains itself.** No hints, counts or instructions on screen. Icon buttons have a name
+  in `aria-label` and `title`, with the key in brackets. Facts such as the frame rate are only in the
+  status bar.
+- **One orange button on a screen**, for what the screen is for. Orange is also play, the playhead and
+  the time.
+- **Violet** is structure and selection. **Aqua** is clips. No blue. The band on top is violet, lilac,
+  orange, aqua, in that order.
+- **One typeface**, 400 to 700. No monospace, no capitals, no wide tracking. Numbers are tabular.
+- **Times are in frames**: `MM:SS:FF`, with hours when there are any and always in the big display.
+- **Not flat.** Panels are raised off a darker ground, buttons are domed, fields are sunken.
 
-Dark mode remaps the same semantic tokens. Add colours through these tokens;
-do not hard-code a light-only colour into a new component.
+## Parts
 
-## Typography and rhythm
+- `.panel` is a raised surface with a 40 px header. `.panel.main` is the one the screen is about.
+- `.btn` with `.icon`, `.small`, `.primary` (orange) or `.on` (violet, for a tool or switch that is on).
+- `.field` is a sunken box; `.inline` looks like text until it is touched.
+- `.columns` with `.head` and `.row` is a table; the panel sets `--columns`.
+- `Icon.svelte` has every icon. `Chip.svelte` is a speaker's number on their colour.
+- `lib/speaker-colors.ts` turns a speaker's colour into the bright one for dark and the pastel for light.
+  The colour in the project stays as it is, because it also outlines their subtitles.
 
-- Use the grotesk system stack for interface text and `--mono` for timecodes,
-  keyboard keys, logs, and other technical values.
-- Labels use the `eyebrow` treatment: small uppercase text, generous tracking,
-  and muted `--ink-2`. It establishes hierarchy without large headings.
-- Buttons use compact uppercase labels with tracking. Avoid oversized, soft,
-  or playful typography.
-- Keep spacing deliberate and modular: the interface already uses 8, 10, 12,
-  14, 16, 20, 24, 28, and 32 px steps. Prefer an existing step over an
-  arbitrary new value.
+## Timeline
 
-## Layout and surfaces
+Ruler, clips, spectrogram, sound wave, then a 44 px track for each speaker. On Clips there are no
+tracks: the clips row is taller and the sound gets the room. Blocks have a gloss, a 5 px darker band
+on top and a grip at each end. The selected one has a 2 px rim. While dragging, a dashed outline stays
+behind and a tag shows the change in frames. The playhead is a line with a triangle, never a square.
 
-- The main workspace is a single square-cornered frame with a tab rule across
-  its top. Do not put its core contents inside unrelated cards.
-- The keyboard legend is a separate appendix to the left of that frame on wide
-  screens. It is a sibling, not an embedded section of a tab panel. On narrow
-  screens it may move below the workspace.
-- Panels use thin `--hair` borders and flat fills. Avoid rounded corners,
-  drop shadows, glass effects, gradients used as decoration, or excessive
-  nested cards.
-- Tables, timelines, input rows, and shortcut lists should read as a precise
-  grid. Borders must form complete, closed rectangles; do not leave a missing
-  final/right/bottom rule because of selector ordering.
-- Use whitespace to separate groups. The UI should feel calm and technical,
-  not dense or ornamental.
+## States
 
-## Interaction signals
-
-- Orange is the action/attention colour: primary button, active-tab underline,
-  playhead, keyboard focus, and error state.
-- Aquamarine is the selected/success colour: selected row, clip region,
-  successful connection, and secondary active controls.
-- Hover and active states should be subtle changes to existing flat surfaces,
-  not animated or elevated cards.
-- Keep visible focus outlines for keyboard operation.
-
-## Shortcut appendix rules
-
-- The legend has one closed outer border and one rule between every row.
-- Keep the shortcut and its explanation in a two-column row so descriptions
-  begin on a consistent vertical line.
-- Both columns are left-aligned. Key combinations must not be right-aligned
-  merely to make their right edges line up.
-- Keyboard keys use the existing square, bordered `kbd` treatment. Combined
-  keys use a small inline gap and separator.
-
-## Change-control workflow
-
-For normal UI iterations, make and verify the requested changes on a branch,
-never on `main`. Present the result for the project owner to try first, and
-merge only after they explicitly ask. This preserves an easy path to revise or
-abandon an approach.
+Hover is a little lighter with a stronger border. Pressed is darker, moved down 1 px. Disabled is 45%
+opaque. Keyboard focus is a violet outline. Only colour and shadow change gradually, in 0.1 s.

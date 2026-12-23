@@ -4,6 +4,26 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.8.0 — not released yet (the new look)
+
+### New features
+
+- **All** — The new look, light and dark: raised panels, glossy clips, icon buttons, the Windows
+  system font, and a status bar for frame rate, size and saving.
+- **Home** — Projects as cards with a picture.
+- **01 Clips** — In and Out buttons, and a table of clips. The spectrogram above the sound wave
+  can be switched on and off, here and on the other screens.
+- **Subtitles** — One row for each line, with the reading speed where it is too fast.
+- **All** — Timeline tools for selecting, splitting, merging and snapping, a zoom slider, and an eye
+  that hides a speaker on the video. Dragging shows how far, in frames.
+- **Style** — Shadows, positions as numbers, corners on the video to resize text, and the Japanese
+  can have a place of its own.
+
+### Changed
+
+- **Export** — The folder is next to the video, and "Show in folder" is in the message afterwards.
+- **All** — The Play button plays and pauses; Space still goes back to where it started.
+
 ## v0.7.0 — not released yet (style profiles)
 
 ### New features

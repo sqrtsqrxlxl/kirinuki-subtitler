@@ -59,6 +59,6 @@ unfiltered reporting, not writing code or managing the plan by hand.
   installing it. After a change, rebuild with `scripts\build.ps1`.
 - Never pipe Chinese/Japanese through the Windows terminal — write UTF-8
   Python scripts for test seeding instead.
-- Design language is locked: Swiss Modernism 2.0, violet/lilac structure +
-  orange actions + aqua highlights, no blue. (Full spec:
+- The look was approved by the user on 2026-12-23: raised panels, violet structure, orange
+  actions, aqua clips, no blue, and no text that explains the interface. (Full spec:
   `docs/DESIGN_LANGUAGE.md`.)

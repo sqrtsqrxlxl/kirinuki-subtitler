@@ -1,9 +1,12 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { app } from "../lib/app.svelte";
-  import { MAX_SPEAKERS, MIN_LINE, linesAt, speakerIndex, speakerName, updateLine } from "../lib/edit";
+  import { MAX_SPEAKERS, MIN_LINE, lineIn, linesAt, speakerIndex, speakerName, updateLine } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
   import type { Line } from "../lib/types";
+  import { formatShort } from "../lib/time";
+  import Chip from "./Chip.svelte";
+  import Icon from "./Icon.svelte";
   import TimeField from "./TimeField.svelte";
 
   let { session }: { session: Session } = $props();
@@ -12,7 +15,7 @@
   const shown = $derived(new Set(linesAt(lines, session.time).map((l) => l.id)));
 
   // Only the rows in view exist, so long videos stay quick to edit.
-  const ROW = 92;
+  const ROW = 36;
   let list: HTMLDivElement | undefined = $state();
   let scroll = $state(0);
   let height = $state(600);
@@ -55,92 +58,112 @@
     select.blur(); // so the number keys work again
   }
 
-  /** Reading speed in characters a second; above this is hard to follow. */
-  const tooFast = (l: Line) => [...l.target.replace(/\s/g, "")].length / (l.end - l.start) > 9;
+  /** Reading speed in characters a second; above 9 is hard to follow. */
+  const speed = (l: Line) => [...l.target.replace(/\s/g, "")].length / (l.end - l.start);
   const remember = (e: Event) => (session.caret = (e.currentTarget as HTMLTextAreaElement).selectionStart);
+
+  /** Select a row. A click on one of its texts goes on to edit that text. */
+  async function pick(e: MouseEvent, l: Line) {
+    const field = (e.target as HTMLElement).closest<HTMLElement>("[data-text]")?.dataset.text;
+    if (session.lineId === l.id) return;
+    session.selectLine(l);
+    if (!field) return;
+    await tick();
+    list?.querySelector<HTMLElement>(`[data-line="${l.id}"] [data-field="${field}"]`)?.focus();
+  }
+
+  /** Listen again to the clip the selected line is in, or to everything. */
+  function again() {
+    const at = session.line;
+    const clip = at && session.doc.clips.find((c) => lineIn(at, c));
+    void session.remake(clip ? [clip] : session.doc.clips.length ? session.doc.clips : [session.whole]);
+  }
+  const busy = $derived(!!app.job);
 </script>
 
-<div class="panel">
-  <div class="tools">
-    <button class="btn" onclick={() => session.addLine()} title="N">New line</button>
-    <button class="btn" disabled={!session.line} onclick={() => session.splitLine()} title="Ctrl+Enter">Split</button>
-    <button class="btn" disabled={!session.line} onclick={() => session.mergeLine()} title="M">Merge with next</button>
-    <button class="btn" disabled={!session.line} onclick={() => session.deleteLine()} title="Delete">Delete</button>
-  </div>
-  {#if missing.length}
-    <div class="missing">
-      <span>{missing.length} {missing.length === 1 ? "line has" : "lines have"} no translation</span>
-      <span class="grow"></span>
-      <button class="btn" disabled={!!app.job} onclick={() => session.translate(missing)}>Translate missing</button>
-    </div>
-  {/if}
-
-  {#if lines.length}
-    <div class="list" bind:this={list} bind:clientHeight={height} onscroll={(e) => (scroll = e.currentTarget.scrollTop)}>
-      <div style:height="{lines.length * ROW}px" style:position="relative">
-        {#each visible as l, i (l.id)}
-          <!-- Clicking anywhere on a row selects it; the keyboard uses the arrow keys and the fields inside. -->
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div
-            class={["line", { selected: session.lineId === l.id, shown: shown.has(l.id) }]} data-line={l.id}
-            style:top="{(first + i) * ROW}px" style:height="{ROW}px"
-            onclick={() => session.lineId !== l.id && session.selectLine(l)}
-          >
-            <div class="when">
-              <TimeField fps={session.fps} label="Start" value={l.start} onset={(t) => setTime(l, "start", t)} />
-              <TimeField fps={session.fps} label="End" value={l.end} onset={(t) => setTime(l, "end", t)} />
-              <span class="who" style:--speaker={session.doc.speakers[speakerIndex(session.doc, l)]?.color ?? "transparent"}>
-                <select value={l.speaker ?? ""} onchange={(e) => setSpeaker(l, e.currentTarget)} aria-label="Speaker">
-                  <option value="">No speaker</option>
-                  {#each session.doc.speakers as s, n (s.id)}<option value={s.id}>{n + 1} {speakerName(session.doc, n)}</option>{/each}
-                  {#if session.doc.speakers.length < MAX_SPEAKERS}<option value="new">New speaker</option>{/if}
-                </select>
-              </span>
-              {#if tooFast(l)}<span class="fast" title="Too much text for the time it is on screen">Fast</span>{/if}
-            </div>
-            <div class="texts">
+<section class="panel main">
+  <header>
+    <h2>Subtitles</h2>
+    <span class="grow"></span>
+    {#if lines.length}<button class="btn icon" disabled={busy || !session.media!.hasAudio} onclick={again} aria-label="Transcribe again" title="Transcribe again"><Icon name="wave" /></button>{/if}
+    <button class="btn icon" onclick={() => session.addLine()} aria-label="New line" title="New line (N)"><Icon name="plus" /></button>
+    <button class="btn icon" disabled={!session.line} onclick={() => session.deleteLine()} aria-label="Delete line" title="Delete line (Delete)"><Icon name="trash" /></button>
+    {#if lines.length || !session.media!.hasAudio}
+      <button class="btn primary" disabled={busy || !missing.length} onclick={() => session.translate(missing)}>Translate</button>
+    {:else}
+      <button class="btn primary" disabled={busy} onclick={() => session.makeSubtitles(session.unmade)}>Make subtitles</button>
+    {/if}
+  </header>
+  <div class="columns head"><span></span><span>Speaker</span><span>Japanese</span><span>Chinese</span><span>Start</span><span>End</span><span></span></div>
+  <div class="list" bind:this={list} bind:clientHeight={height} onscroll={(e) => (scroll = e.currentTarget.scrollTop)}>
+    <div style:height="{lines.length * ROW}px" style:position="relative">
+      {#each visible as l, i (l.id)}
+        {const selected = $derived(session.lineId === l.id)}
+        {const who = $derived(speakerIndex(session.doc, l))}
+        <!-- Clicking anywhere on a row selects it; the keyboard uses the arrow keys and the fields inside. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div
+          class={["columns row", { selected, shown: shown.has(l.id) }]} data-line={l.id}
+          style:top="{(first + i) * ROW}px" style:height="{ROW}px" onclick={(e) => pick(e, l)}
+        >
+          <span class="dim">{first + i + 1}</span>
+          <span class="who">
+            <Chip doc={session.doc} index={who} /><span class="cut">{speakerName(session.doc, who)}</span>
+            <select value={l.speaker ?? ""} onchange={(e) => setSpeaker(l, e.currentTarget)} aria-label="Speaker">
+              <option value="">{speakerName(session.doc, -1)}</option>
+              {#each session.doc.speakers as s, n (s.id)}<option value={s.id}>{n + 1} {speakerName(session.doc, n)}</option>{/each}
+              {#if session.doc.speakers.length < MAX_SPEAKERS}<option value="new">New speaker</option>{/if}
+            </select>
+          </span>
+          {#if selected}
+            <input
+              class="inline source" data-field="source" lang="ja" value={l.source} aria-label="Japanese" spellcheck="false"
+              oninput={(e) => session.edit(updateLine(session.doc, l.id, { source: e.currentTarget.value }), `source:${l.id}`)}
+              onkeydown={(e) => next(e, l)}
+            />
+            <div class="editor">
               <textarea
-                class="target" data-field="target" lang="zh-CN" rows="2" value={l.target} aria-label="Translation" placeholder="Translation" spellcheck="false"
-                onfocus={() => session.lineId !== l.id && session.selectLine(l)}
+                data-field="target" lang="zh-CN" rows={l.target.split("\n").length} value={l.target} aria-label="Chinese" spellcheck="false"
                 oninput={(e) => { remember(e); session.edit(updateLine(session.doc, l.id, { target: e.currentTarget.value }), `target:${l.id}`); }}
                 onkeyup={remember} onclick={remember} onkeydown={(e) => next(e, l)}
               ></textarea>
-              <input
-                class="source" data-field="source" lang="ja" value={l.source} aria-label="Original" placeholder="Original" spellcheck="false"
-                onfocus={() => session.lineId !== l.id && session.selectLine(l)}
-                oninput={(e) => session.edit(updateLine(session.doc, l.id, { source: e.currentTarget.value }), `source:${l.id}`)}
-                onkeydown={(e) => next(e, l)}
-              />
             </div>
-          </div>
-        {/each}
-      </div>
+            <TimeField fps={session.fps} label="Start" value={l.start} onset={(t) => setTime(l, "start", t)} />
+            <TimeField fps={session.fps} label="End" value={l.end} onset={(t) => setTime(l, "end", t)} />
+          {:else}
+            <span class="source cut" data-text="source" lang="ja">{l.source}</span>
+            <span class="target cut" data-text="target" lang="zh-CN">{l.target}</span>
+            <span class="dim">{formatShort(l.start, session.fps)}</span>
+            <span class="dim">{formatShort(l.end, session.fps)}</span>
+          {/if}
+          {#if speed(l) > 9}<span class="fast" title="Characters a second"><Icon name="warning" size={14} />{Math.round(speed(l))}/s</span>{/if}
+        </div>
+      {/each}
     </div>
-  {:else}
-    <div class="panel-body">
-      <p>No subtitles yet.</p>
-      <div><button class="btn" onclick={() => (session.tab = "clips")}>Go to Clips</button></div>
-    </div>
-  {/if}
-</div>
+  </div>
+</section>
 
 <style>
-  .tools, .missing { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--hair); }
-  .missing { background: var(--lilac-soft); }
+  .panel { --columns: 24px 96px minmax(0, 1fr) minmax(0, 1fr) 66px 66px 50px; }
+  .columns { column-gap: 12px; }
   .list { flex: 1; min-height: 0; overflow-y: auto; }
-  .line { position: absolute; left: 0; right: 0; display: flex; gap: 6px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--hair); border-left: 4px solid transparent; }
-  .line.shown { border-left-color: var(--orange); }
-  .line.selected { background: var(--aqua-soft); }
-  .when { display: grid; grid-template-columns: auto auto; align-content: start; justify-items: start; column-gap: 6px; }
-  .who { grid-column: 1; border-left: 6px solid var(--speaker); margin-left: 6px; }
-  .who select { width: 104px; height: 24px; font-size: 12px; border: 1px solid transparent; background: transparent; text-overflow: ellipsis; }
-  .who select:hover { border-color: var(--hair); }
-  .who option { background: var(--surface); }
-  .fast { grid-column: 2; align-self: center; font-size: 11px; font-weight: 700; color: var(--orange-ink); padding-left: 6px; }
-  .texts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  textarea, .source { width: 100%; background: transparent; border: 1px solid transparent; padding: 2px 6px; user-select: text; }
-  textarea { resize: none; height: 48px; font-size: 15px; line-height: 21px; }
-  .source { font-size: 12.5px; color: var(--ink-2); height: 26px; text-overflow: ellipsis; }
-  textarea:hover, .source:hover { border-color: var(--hair); }
-  textarea:focus, .source:focus { background: var(--surface); outline: 2px solid var(--orange); outline-offset: -1px; }
+  .row { position: absolute; left: 0; right: 0; }
+  .row.selected { z-index: 1; }
+  /* On screen right now. */
+  .row.shown { box-shadow: inset 3px 0 0 var(--orange); }
+  .who { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 500; }
+  .who select { position: absolute; inset: -6px 0; opacity: 0; width: 100%; }
+  .who:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 3px; }
+  .source { color: var(--ink-3); }
+  .source:focus { color: var(--ink); }
+  .target { font-size: 14px; font-weight: 500; }
+  .row > .cut { line-height: 34px; white-space: nowrap; }
+  /* Grows over the rows below when there is more text than fits. */
+  .editor { position: relative; height: 28px; margin-left: -9px; }
+  textarea {
+    position: absolute; inset: 0 0 auto; width: 100%; min-height: 28px; padding: 3px 8px; resize: none; field-sizing: content; overflow: hidden; display: block;
+    font-size: 14px; font-weight: 500; line-height: 20px; background: var(--well); border: 1px solid var(--violet); border-radius: 3px; box-shadow: var(--inset), var(--halo); user-select: text;
+  }
+  textarea:focus { outline: 0; }
+  .fast { justify-self: end; display: flex; align-items: center; gap: 4px; color: var(--warning); font-size: 12px; font-weight: 700; }
 </style>

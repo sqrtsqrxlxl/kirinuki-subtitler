@@ -1,90 +1,65 @@
 <script lang="ts">
-  import { ask } from "@tauri-apps/plugin-dialog";
   import { app } from "../lib/app.svelte";
-  import { MIN_CLIP, lineIn, linesIn, removeClip, updateClip } from "../lib/edit";
+  import { MIN_CLIP, updateClip } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
-  import { formatFrames, formatTime } from "../lib/time";
+  import { formatShort, formatLength } from "../lib/time";
   import type { Clip } from "../lib/types";
+  import Icon from "./Icon.svelte";
   import TimeField from "./TimeField.svelte";
 
   let { session }: { session: Session } = $props();
   const clips = $derived(session.doc.clips);
-  const counts = $derived(new Map(clips.map((c) => [c.id, session.doc.lines.filter((l) => lineIn(l, c)).length])));
-  const fresh = $derived(clips.filter((c) => !counts.get(c.id)));
-  const whole = $derived({ start: 0, end: session.duration });
+  const clip = $derived(clips.find((c) => c.id === session.clipId));
+  const heard = $derived(session.media!.hasAudio);
 
-  async function redo(ranges: readonly { start: number; end: number }[]) {
-    const n = linesIn(session.doc, ranges).length;
-    if (n && !(await ask(`This replaces the ${n} subtitle lines already there. You can undo it.`, { title: "Make subtitles again", okLabel: "Replace them", cancelLabel: "Keep them" }))) return;
-    await session.makeSubtitles(ranges);
+  function setStart(c: Clip, start: number) {
+    if (c.end - start < MIN_CLIP) return app.fail("A clip must end after it starts.");
+    session.edit(updateClip(session.doc, c.id, { start }));
   }
 
-  function setTime(c: Clip, edge: "start" | "end", t: number) {
-    const next = { ...c, [edge]: Math.min(t, session.duration) };
-    if (next.end - next.start < MIN_CLIP) return app.fail("A clip must end after it starts.");
-    session.edit(updateClip(session.doc, c.id, { [edge]: next[edge] }));
-  }
+  /** What has no subtitles yet comes first; after that, the selected clip once more. */
+  const make = () => (session.unmade.length ? session.makeSubtitles(session.unmade) : session.remake(clip ? [clip] : clips.length ? clips : [session.whole]));
 </script>
 
-<div class="panel">
-  <div class="panel-body">
-    <div class="marks">
-      <button class="btn" onclick={() => session.markClip("in")}>Clip starts here <kbd>I</kbd></button>
-      <button class="btn" disabled={session.markIn === null} onclick={() => session.markClip("out")}>Clip ends here <kbd>O</kbd></button>
-      {#if session.markIn !== null}
-        <span class="mono">from {formatFrames(session.markIn, session.fps)}</span>
-        <button class="btn bare" onclick={() => (session.markIn = null)}>Clear</button>
-      {/if}
-    </div>
-
+<section class="panel main">
+  <header>
+    <h2>Clips</h2>
+    <span class="grow"></span>
+    <button class="btn icon" onclick={() => session.addClipHere()} aria-label="Add clip" title="Add clip"><Icon name="plus" /></button>
+    <button class="btn icon" disabled={!clip} onclick={() => session.removeClip()} aria-label="Remove clip" title="Remove clip (Delete)"><Icon name="trash" /></button>
+    <button class="btn primary" disabled={!!app.job || !heard} title={heard ? undefined : "This video has no sound"} onclick={make}>Make subtitles</button>
+  </header>
+  <div class="columns head"><span>Name</span><span>Notes</span><span>Start</span><span>Length</span><span></span></div>
+  <div class="list">
     {#each clips as c, i (c.id)}
-      <div class={["clip", { selected: session.clipId === c.id }]} onfocusin={() => (session.clipId = c.id)}>
+      <!-- The fields inside select the row too, so the keyboard can do the same. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class={["columns row", { selected: session.clipId === c.id }]} data-clip={c.id} onclick={() => (session.clipId = c.id)} onfocusin={() => (session.clipId = c.id)}>
         <input
-          class="field title" value={c.title} placeholder="Clip {i + 1}" aria-label="Clip name"
+          class="inline name" value={c.title} placeholder="Clip {i + 1}" aria-label="Clip name" spellcheck="false"
           oninput={(e) => session.edit(updateClip(session.doc, c.id, { title: e.currentTarget.value }), `title:${c.id}`)}
+          onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
-        <textarea
-          class="field notes" value={c.notes ?? ""} placeholder="Notes" aria-label="Notes" rows="2"
+        <input
+          class="inline notes" value={c.notes ?? ""} aria-label="Notes" spellcheck="false"
           oninput={(e) => session.edit(updateClip(session.doc, c.id, { notes: e.currentTarget.value }), `notes:${c.id}`)}
-        ></textarea>
-        <div class="row">
-          <TimeField fps={session.fps} label="Start" value={c.start} onset={(t) => setTime(c, "start", t)} />
-          <TimeField fps={session.fps} label="End" value={c.end} onset={(t) => setTime(c, "end", t)} />
-          <span class="mono quiet">{formatTime(c.end - c.start)} long</span>
-        </div>
-        <div class="row">
-          <button class="btn" onclick={() => session.playRange(c)}>Play</button>
-          <button class="btn" disabled={!!app.job || !session.media!.hasAudio} onclick={() => redo([c])}>{counts.get(c.id) ? "Make subtitles again" : "Make subtitles"}</button>
-          <span class="quiet">{counts.get(c.id) ? `${counts.get(c.id)} lines` : "No subtitles yet"}</span>
-          <span class="grow"></span>
-          <button class="btn bare" onclick={() => session.edit(removeClip(session.doc, c.id))}>Remove</button>
-        </div>
+          onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        {#if session.clipId === c.id}<TimeField fps={session.fps} label="Start" value={c.start} onset={(t) => setStart(c, t)} />
+        {:else}<span class="dim">{formatShort(c.start, session.fps)}</span>{/if}
+        <span class="dim">{formatLength(c.end - c.start)}</span>
+        <button class="btn icon play" onclick={() => session.playRange(c)} aria-label="Play clip" title="Play clip"><Icon name="play" /></button>
       </div>
     {/each}
   </div>
-
-  <div class="panel-foot">
-    {#if !session.media!.hasAudio}
-      <p class="quiet">This video has no sound, so subtitles can't be made automatically. You can still write them yourself in Subtitles.</p>
-    {:else if clips.length === 0}
-      <button class="btn primary" disabled={!!app.job} onclick={() => redo([whole])}>Make subtitles for the whole video</button>
-    {:else if fresh.length}
-      <button class="btn primary" disabled={!!app.job} onclick={() => session.makeSubtitles(fresh)}>
-        Make subtitles for {fresh.length === 1 ? "1 clip" : `${fresh.length} clips`}
-      </button>
-    {:else}
-      <button class="btn primary" onclick={() => (session.tab = "subtitles")}>Check the subtitles</button>
-    {/if}
-    {#if session.media!.hasAudio && !app.settings!.speechReady}
-      <p class="quiet">The first time, this also downloads the speech model (656 MB).</p>
-    {/if}
-  </div>
-</div>
+</section>
 
 <style>
-  .marks, .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .clip { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--hair); }
-  .clip.selected { border-color: var(--aqua-ink); background: var(--aqua-soft); }
-  .title { font-weight: 600; }
-  .notes { resize: vertical; min-height: 32px; }
+  .panel { --columns: minmax(0, 1fr) minmax(0, 2fr) 70px 56px 28px; }
+  .columns { column-gap: 16px; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; }
+  .row { height: 46px; }
+  .name { font-size: 14px; font-weight: 600; }
+  .notes { color: var(--ink-2); }
+  .play { width: 28px; height: 28px; }
 </style>

@@ -152,9 +152,15 @@ fn describe(info: &Value) -> Result<(Media, Preview)> {
         height: height.round() as u32,
         fps: ratio(&video["avg_frame_rate"], '/').unwrap_or(30.0),
         has_audio: audio.is_some(),
+        sample_rate: audio.and_then(|a| number(&a["sample_rate"])).unwrap_or(0.0) as u32,
         direct: preview == Preview::Direct,
     };
     Ok((media, preview))
+}
+
+/// Facts written before 0.8 lack the sample rate.
+pub async fn sample_rate(video: &Path) -> Result<u32> {
+    Ok(describe(&probe_json(video).await?)?.0.sample_rate)
 }
 
 /// Get a video ready to work on: a playable preview, 16 kHz audio and a thumbnail.
