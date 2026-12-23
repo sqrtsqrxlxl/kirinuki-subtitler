@@ -16,8 +16,7 @@ once they cluster into a theme.
 
 ## Small feature ideas (not big enough for their own milestone yet)
 
-- [ ] Shut down the web app from a button in the web interface itself — right now
-      you have to close the console window; a click would be more intuitive.
+*(empty)*
 
 ---
 

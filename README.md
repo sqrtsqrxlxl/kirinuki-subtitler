@@ -9,10 +9,10 @@ The program is still under development. Stay tuned for more updates!
 
 ## tl;dr
 
-- All-in-one clipping, auto-transcribing, translating, and rendering tool based on webapp
+- All-in-one clipping, auto-transcribing, translating, and rendering tool: a Windows desktop app written in Rust. Start it with `Start Subtitler.bat`; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how it is built
 - Code done almost entirely by AI agents (Claude Fable 5, Claude Sonnet 5), with me supervising the work
-- requires `api-key` from your selected LLM provider for translation work. Currently supports `OpenAI Format`
-- uses `faster-whisper-v3` for transcription
+- translates with an `api-key` from your LLM provider (`OpenAI Format` or `Anthropic Format`), or for free with a model on your own computer
+- uses `Haas-ja-v1.5` for transcription, on your own computer
 - Integrated subtitle editor. Still under construction.
 
 ## Background
@@ -25,7 +25,7 @@ Thanks to the advance of AI technology, such procedure could be largely automate
 
 However, people don't often translate a whole video posted by their favourite celebrity. For a wider audience on the internet and shorter attention span of contemporary audiences, people often make clips from long videos which often only contains a highlight from a video. Traditionally such clipping were tedious, as they either had to be done in a non-linear video editing software (which requires lots of computer space and a tremendous amount of time in learning how to operate them), or noting down timestamps and manually doing them using command-line ffmpeg. 
 
-Therefore, in response to the questions discussed above, I have made this all-in-one clipping, auto-transcribing, translating and rendering tool which runs on webapp, which hopefully could make the whole clipping, subtitle editing, rendering and distribution work possible even for a single individual.
+Therefore, in response to the questions discussed above, I have made this all-in-one clipping, auto-transcribing, translating and rendering tool, which hopefully could make the whole clipping, subtitle editing, rendering and distribution work possible even for a single individual.
 
 ## Approach
 
@@ -39,15 +39,15 @@ You'll be able to
 
 - Give them distinct names
 
-- Make notes to those clips as a reminder
+- Make notes to those clips as a reminder (TBD)
 
-- And batch-process multiple clips into the automatic translation and transcription pipeline. (TBD)
+- And batch-process multiple clips into the automatic translation and transcription pipeline
 
 ### Transcription and translation
 
-Translation is done by API requests to a LLM provider of your choice. Now compatiable with OpenAI format endpoints.
+Translation is done by API requests to a LLM provider of your choice. Compatible with OpenAI and Anthropic format endpoints. A translation model that runs on your computer is also available.
 
-Transcription is done by faster-whisper-v3 which runs locally on your machine. You'll be able to choose from different speech-to-text models in the future. (TBD)
+Transcription is done by Haas-ja-v1.5, which runs locally on your machine.
 
 ### QC/Subtitle editing
 
@@ -55,7 +55,7 @@ Inspired by `Aegisub`. You'll be able to
 
 - Fine-tune timelines
 
-- preview cps
+- preview cps (TBD)
 
 - adjust translations
 
@@ -63,7 +63,7 @@ Inspired by `Aegisub`. You'll be able to
 
 - adjust format of texts
 
-- with a spectrogram view
+- with a waveform view
 
 ### Rendering
 

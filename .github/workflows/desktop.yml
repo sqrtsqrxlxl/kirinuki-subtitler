@@ -1,7 +1,7 @@
 name: Desktop app
 on:
   push:
-    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,15 +13,12 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: desktop
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm, cache-dependency-path: desktop/package-lock.json }
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: desktop/src-tauri }
+        with: { workspaces: src-tauri }
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -31,7 +28,7 @@ jobs:
         run: cargo test --lib --manifest-path src-tauri/Cargo.toml
       - name: Real video, speech and export
         env:
-          SUBTITLER_BIN: ${{ github.workspace }}\desktop\src-tauri\bin
+          SUBTITLER_BIN: ${{ github.workspace }}\src-tauri\bin
         run: cargo test --test pipeline --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture
       - name: Build the way a PC does, from an empty start
         shell: powershell
@@ -44,5 +41,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Subtitler-installer
-          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          path: src-tauri/target/release/bundle/nsis/*.exe
           compression-level: 0

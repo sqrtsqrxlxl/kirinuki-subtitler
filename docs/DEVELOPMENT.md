@@ -3,8 +3,7 @@
 A Windows app for making Chinese-subtitled clips out of Japanese videos:
 open a video, mark clips, let it transcribe and translate, fix the lines, export.
 
-This replaces the Python web app in `../subtitler`, which stays as a reference.
-The two don't share projects.
+It replaced an earlier Python web app, whose projects it can't open.
 
 ## Install
 

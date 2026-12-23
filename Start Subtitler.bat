@@ -1,9 +1,9 @@
 @echo off
 rem Starts the desktop app from this folder, without installing anything.
-rem The first time, or after deleting desktop\src-tauri\target, it builds the app.
+rem The first time, or after deleting src-tauri\target, it builds the app.
 setlocal
-cd /d "%~dp0desktop"
-set "APP=%CD%\src-tauri\target\release\subtitler.exe"
+cd /d "%~dp0"
+set "APP=%~dp0src-tauri\target\release\subtitler.exe"
 if exist "%APP%" goto start
 
 echo Building Subtitler. This takes several minutes the first time.

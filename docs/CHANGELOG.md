@@ -4,6 +4,24 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.4.0 — not released yet (new desktop app)
+
+A complete rewrite as a Windows desktop app in Rust, replacing the Python web app, which is
+archived. Entries below v0.4.0 are about the old app.
+
+### New features
+
+- **All** — Runs in its own window. Start it with `Start Subtitler.bat`; nothing to install.
+- **Clips / Subtitles / Style / Export** — The core workflow for one speaker: mark clips,
+  transcribe Japanese, translate to Chinese, edit with undo, export video or subtitle files.
+- **Backend** — Transcription uses Haas-ja-v1.5 instead of faster-whisper.
+- **Settings** — Translate with a DeepSeek, OpenAI or Claude key, another compatible service,
+  or for free with a model on this computer.
+
+### Not carried over yet
+
+- Speakers (from the `nightly` branch).
+
 ## v0.2.6 — 2026-07-11 (waveform reliability + repo tidy)
 
 ### Bug fixes

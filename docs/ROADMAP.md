@@ -15,7 +15,7 @@ Once the current beta scaffolding is solid, it ships as **v1.0**, not v0.2.x.
 
 The smallest usable version: a single user can come in and make Japanese → Chinese
 subtitles/clips, start to finish, without it breaking. Everything up through the
-Editor panel polish belongs here. Once this is solid, this milestone is done and it
+export belongs here. Once this is solid, this milestone is done and it
 ships as v1.0 — the first version worth telling someone to download.
 
 ---
@@ -41,12 +41,13 @@ audiences, not just Chinese speakers.
 Important — this is coming up because I'm actively testing with a multi-speaker
 source video right now.
 
-- [x] Distinguish between different speakers in a clip. (shipped early in v0.2.6)
-- [x] Support overlapping subtitles — two lines on screen at the same time when two
-      people talk over each other. (shipped early in v0.2.6)
-- [x] Each speaker gets their own consistent style (font/color) and consistent screen
+The old Python app had a first version of this. The desktop app does not yet.
+
+- [ ] Distinguish between different speakers in a clip.
+- [ ] Support overlapping subtitles — two lines on screen at the same time when two
+      people talk over each other.
+- [ ] Each speaker gets their own consistent style (font/color) and consistent screen
       position, so the viewer can tell speakers apart at a glance without rereading.
-      (shipped early in v0.2.6)
 
 ---
 
@@ -69,6 +70,8 @@ Chinese users (and others) shouldn't have to read English to use this app.
 Ideas that exist but don't have a milestone slot yet. Once a theme has enough of
 these clustered together, it graduates into its own version above.
 
+- Subtitle editor laid out like a popular Chinese subtitle program: video on the left,
+  stacked waveforms on the right, each subtitle edited under its own waveform.
 - User documentation — a plain-language manual, ideally built into the app itself
   (not a separate doc people have to go find), so people don't have to click around
   and guess.

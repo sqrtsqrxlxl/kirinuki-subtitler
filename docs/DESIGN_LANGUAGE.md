@@ -89,8 +89,7 @@ do not hard-code a light-only colour into a new component.
 
 ## Change-control workflow
 
-For normal UI iterations, make and verify the requested changes **without
-staging or committing them**. Present the result for the project owner to
-review first. Stage and commit only after they explicitly request it, and only
-to the branch they name. This preserves an easy path to revise or abandon an
-approach before it becomes project history.
+For normal UI iterations, make and verify the requested changes on a branch,
+never on `main`. Present the result for the project owner to try first, and
+merge only after they explicitly ask. This preserves an easy path to revise or
+abandon an approach.
