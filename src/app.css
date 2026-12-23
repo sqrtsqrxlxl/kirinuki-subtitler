@@ -1,0 +1,178 @@
+/* The look of the whole app. docs/DESIGN_LANGUAGE.md says what everything is for. */
+
+:root {
+  /* ---- the knobs: font, space, roundness and glow, each in one place */
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Noto Sans CJK SC", sans-serif;
+  --gap: 6px; /* between panels, and around them */
+  --inset-body: 12px; /* inside panels and dialogs, and between groups */
+  --radius: 6px; /* of panels, cards and dialogs */
+  --radius-small: 4px; /* of buttons, fields and everything smaller */
+
+  /* ---- light */
+  --ground: linear-gradient(#e3dbf3, #cfc5e6);
+  --panel: #fff; --panel-2: #faf8fe; --head: #f3eefb; --well: #f5f1fb; --line: #cfc4e6; --line-2: #e4dcf3;
+  --ink: #221a3e; --ink-2: #5a4f7c; --ink-3: #6a5f90;
+  --violet: #5b3fd4; --on-violet: #fff;
+  --selected: #e4dafb;
+  --orange: #f5804f; --orange-line: #cc5a2c; --on-orange: #1a1030;
+  --warning: #b93400; --now: #b93400;
+  --aqua: #5fdccb; --aqua-line: #1fa896; --on-aqua: #10201d;
+  --btn: #ffffff; --btn-hover: #f5f1fb; --btn-pressed: #e9e2f6; --btn-line: #b9abdc;
+  --inset: inset 0 1px 2px rgb(34 26 62 / 0.18);
+  --btn-shadow: 0 1px 0 rgb(34 26 62 / 0.14);
+  --panel-shadow: 0 1px 0 rgb(34 26 62 / 0.1), 0 4px 12px rgb(34 26 62 / 0.16);
+  --halo: 0 0 0 3px rgb(91 63 212 / 0.14);
+  /* The timeline */
+  --wave: #9a8fc0; --wave-core: #3f3470; --rim: #221a3e; --ghost: rgb(34 26 62 / 0.55);
+
+  /* ---- the same in both */
+  /* Spectrogram, silent to loud. Orange is the playhead's, so it stays out. */
+  --sound-0: #000000; --sound-1: #08222c; --sound-2: #0d5f66; --sound-3: #2fb58a; --sound-4: #f0e050; --sound-5: #ffffff;
+  --stage: #07050d; --digits: #ff8a57; --tag: #0c0915; --tag-line: #51467a; --tag-ink: #f2eefb;
+  color-scheme: light;
+}
+/* App.dark sets this: the button in the header, or else the system. */
+:root[data-theme="dark"] {
+  --ground: linear-gradient(#151024, #08060f);
+  --panel: #1a1528; --panel-2: #1f1930; --head: #211b33; --well: #110d1c; --line: #352c50; --line-2: #28213d;
+  --ink: #f2eefb; --ink-2: #b4aad2; --ink-3: #948ab4;
+  --violet: #9d85f0; --on-violet: #150f26;
+  --selected: #32276a;
+  --orange: #ff6b33; --orange-line: #c2410c;
+  --warning: #ff6b33; --now: #ff6b33;
+  --aqua: #3be0cb; --aqua-line: #0b8272;
+  --btn: #30284a; --btn-hover: #3a3158; --btn-pressed: #261f3c; --btn-line: #51467a;
+  --inset: inset 0 1px 3px rgb(0 0 0 / 0.6);
+  --btn-shadow: 0 1px 0 rgb(0 0 0 / 0.55);
+  --panel-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 6px 16px rgb(0 0 0 / 0.5);
+  --halo: 0 0 0 3px rgb(157 133 240 / 0.16);
+  --wave: #6a5f92; --wave-core: #c4b9ea; --rim: #fff; --ghost: rgb(255 255 255 / 0.55);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--ground) fixed; color: var(--ink); font: 13px/1.4 var(--font); font-variant-numeric: tabular-nums; overflow: hidden; user-select: none; cursor: default; }
+button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; }
+h1, h2, h3, h4, p { margin: 0; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: var(--btn-line); border: 3px solid transparent; border-radius: 6px; background-clip: content-box; }
+
+/* The two kinds of heading inside a panel or dialog. */
+h3 { font-size: 14px; font-weight: 700; }
+h4 { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.quiet { color: var(--ink-2); }
+.grow { flex: 1; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ---- buttons: flat, 30 px, and 26 px in headers and tool strips. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 14px;
+  background: var(--btn); border: 1px solid var(--btn-line); border-radius: var(--radius-small);
+  box-shadow: var(--btn-shadow); font-weight: 600; white-space: nowrap; transition: background 0.1s, border-color 0.1s;
+}
+.btn.icon { width: 30px; padding: 0; }
+.btn.small, .panel > header .btn { height: 26px; }
+.btn.icon.small, .panel > header .btn.icon { width: 26px; }
+.btn:hover:not(:disabled) { background: var(--btn-hover); }
+.btn:active:not(:disabled) { background: var(--btn-pressed); box-shadow: none; transform: translateY(1px); }
+.btn.primary { background: var(--orange); border-color: var(--orange-line); color: var(--on-orange); }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--orange), #ffffff 12%); }
+.btn.primary:active:not(:disabled) { background: color-mix(in srgb, var(--orange), #000000 10%); }
+.btn:disabled { opacity: 0.45; box-shadow: none; }
+
+/* An icon alone, until the mouse is on it. */
+.bare { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink-3); }
+.bare:hover { background: var(--line-2); color: var(--ink); }
+
+/* ---- two states: something that is on, and the one that is selected */
+.btn.on, .btn.on:hover:not(:disabled), [role="tab"][aria-selected="true"], .segments [aria-checked="true"], .places [aria-checked="true"] {
+  background: var(--violet); border-color: var(--violet); color: var(--on-violet);
+}
+
+/* A choice, with a radio button. */
+.card { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--line); font-weight: 600; }
+.card:hover { border-color: var(--btn-line); }
+.card.selected, .btn.selected, .btn.selected:hover:not(:disabled) { background: var(--selected); border-color: var(--violet); }
+.columns.row.selected { background: var(--selected); }
+.badge { padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--radius-small); font-size: 12px; font-weight: 400; color: var(--ink-2); }
+
+/* ---- fields: sunken */
+.field {
+  width: 100%; height: 30px; padding: 0 10px; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius-small);
+  box-shadow: var(--inset); user-select: text;
+}
+.field:focus { outline: 0; border-color: var(--violet); box-shadow: var(--inset), var(--halo); }
+select.field {
+  appearance: none; padding-right: 26px; text-overflow: ellipsis;
+  background: var(--well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238c80b0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") right 7px center no-repeat;
+}
+option { background: var(--panel); color: var(--ink); }
+/* Reads as text until it is touched. */
+.inline { width: 100%; min-width: 0; height: 28px; padding: 0 8px; margin-left: -9px; background: none; border: 1px solid transparent; border-radius: var(--radius-small); user-select: text; text-overflow: ellipsis; }
+.inline:hover { border-color: var(--line); }
+.inline:focus { outline: 0; background: var(--well); border-color: var(--violet); box-shadow: var(--inset), var(--halo); }
+::placeholder { color: var(--ink-3); opacity: 0.75; }
+
+.segments { display: flex; gap: 2px; width: fit-content; padding: 1px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--line); }
+.segments button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink-2); }
+.segments button:hover:not([aria-checked="true"]) { color: var(--ink); }
+
+input[type="range"] { appearance: none; min-width: 0; height: 16px; background: linear-gradient(var(--violet), var(--violet)) 0 50% / var(--done, 0%) 4px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 4px no-repeat; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; border: 1px solid var(--btn-line); }
+
+input[type="color"] { flex: none; appearance: none; width: 44px; height: 30px; padding: 2px; background: var(--panel); border: 1px solid var(--btn-line); border-radius: var(--radius-small); }
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: var(--radius-small); }
+
+input[type="checkbox"], input[type="radio"] { flex: none; appearance: none; width: 16px; height: 16px; border: 1.5px solid var(--ink-3); border-radius: var(--radius-small); }
+input[type="radio"] { border-radius: 50%; }
+input[type="radio"]:checked { border: 5px solid var(--violet); background: #fff; }
+input[type="checkbox"]:checked { border-color: var(--violet); background: var(--violet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / 12px no-repeat; }
+input.switch { width: 36px; height: 20px; border: 0; border-radius: 10px; background: radial-gradient(circle at 10px 10px, #fff 7.5px, transparent 8px) var(--line); }
+input.switch:checked { background: radial-gradient(circle at 26px 10px, #fff 7.5px, transparent 8px) var(--violet); }
+.check { display: flex; align-items: center; gap: 6px; }
+label.stack { display: grid; gap: 6px; }
+
+/* ---- panels: raised off the ground */
+.panel {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--panel-shadow);
+}
+.panel > header {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 12px;
+  background: var(--head); border-bottom: 1px solid var(--line);
+}
+.panel > header h2 { align-self: stretch; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; font-weight: 700; }
+/* The panel being worked in. Workspace marks it; no other panel is outlined. */
+.panel[data-active] { border-color: var(--violet); box-shadow: var(--panel-shadow), var(--halo); }
+.panel[data-active] > header h2 { box-shadow: inset 0 -2px 0 var(--violet); }
+.panel > header .primary { margin-left: 6px; }
+
+/* A table, as a header and rows that share `--columns`. */
+.columns { display: grid; grid-template-columns: var(--columns); align-items: center; column-gap: 12px; padding: 0 12px; }
+.columns.head { flex: none; height: 30px; font-size: 12px; font-weight: 600; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+.columns.row { height: 36px; border-bottom: 1px solid var(--line-2); }
+.columns.row:hover:not(.selected) { background: var(--line-2); }
+.list { flex: 1; min-height: 0; overflow-y: auto; }
+/* Keeps the header in line with the rows when there is a scrollbar: `--bar` is its width. */
+.columns.head { padding-right: calc(12px + var(--bar, 0px)); }
+.columns .dim { font-size: 12px; color: var(--ink-3); }
+
+/* A speaker's number on their colour. */
+.chip {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--radius-small);
+  background: var(--fill); box-shadow: inset 0 0 0 1px var(--edge-color);
+  color: #1a1330; font-size: 12px; font-weight: 700; line-height: 1;
+}
+
+dialog { padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgb(8 6 15 / 0.6); }
+dialog::backdrop { background: rgb(8 6 15 / 0.6); }
+dialog > header { display: flex; align-items: center; height: 40px; padding: 0 8px 0 12px; background: var(--head); border-bottom: 1px solid var(--line); }
+dialog h2 { font-size: 14px; font-weight: 700; }
+kbd { font: inherit; font-weight: 600; padding: 1px 7px; background: var(--btn); border: 1px solid var(--btn-line); border-radius: var(--radius-small); }
+
+.band { flex: none; height: 3px; background: linear-gradient(90deg, #5b3fd4 25%, #cdb9f2 25% 50%, #ff5c1f 50% 75%, #35d9c0 75%); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

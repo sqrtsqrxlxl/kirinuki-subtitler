@@ -1,16 +1,16 @@
-# virtual env
-.venv/
-
 # Claude Code session config
 .claude/
 
-# runtime data: user projects (videos, audio, logs) and settings (contains API key!)
-subtitler/projects/
-subtitler/settings.json
+# the old Python app with its videos and settings (contains an API key!), kept on the PC only
+/Archive/
 
-# python
-__pycache__/
-*.pyc
+# downloaded or built
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/bin/
+.tools/
 
 # OS noise
 Thumbs.db

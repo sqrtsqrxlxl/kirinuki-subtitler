@@ -1,0 +1,4 @@
+# Used for this app only; rustup fetches it beside the default version if needed.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
