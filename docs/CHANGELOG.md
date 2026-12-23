@@ -4,6 +4,23 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.8.1 — not released yet (after trying the new look)
+
+### New features
+
+- **All** — A button switches between light and dark; until it is used, the app follows Windows.
+- **All** — The status bar says which speech model and translator are in use, whether they run on this
+  computer, and where the project file is.
+- **All** — Only the panel being worked in is outlined.
+
+### Changed
+
+- **All** — The spectrogram is plain grey.
+- **Clips / Subtitles** — A click only selects a row. Double-click, or Enter, edits a value.
+- **All** — The left and right arrows move one frame, and 5 seconds with Shift.
+- **Home** — Projects show the folder they are in. One from before 0.5 that isn't a file yet says so,
+  and has a "Save project" button (also Ctrl+S).
+
 ## v0.8.0 — not released yet (the new look)
 
 ### New features

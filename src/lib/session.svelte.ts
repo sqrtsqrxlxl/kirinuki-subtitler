@@ -13,6 +13,8 @@ export type Tab = "clips" | "subtitles" | "style" | "export";
 export class Session {
   readonly id: string;
   name = $state("");
+  /** The project file; null for a project from before 0.5 that has not been saved as one. */
+  file = $state<string | null>(null);
   doc = $state.raw<Doc>(null!);
   media = $state.raw<Media | null>(null);
   peaks = $state.raw<Uint8Array>(new Uint8Array());
@@ -53,7 +55,8 @@ export class Session {
   private history = new History<Doc>();
   private saver: Saver<Doc>;
 
-  constructor(project: Project) {
+  constructor(project: Project, file: string | null) {
+    this.file = file;
     this.id = project.id;
     this.name = project.name;
     this.doc = project.doc;
@@ -103,6 +106,7 @@ export class Session {
   async saveAs(file: string) {
     await this.save();
     this.name = (await api.saveProjectAs(this.id, file)).name;
+    this.file = file;
   }
 
   /** Give the selected line to speaker number `n`, making speakers up to that number. 0 is nobody. */

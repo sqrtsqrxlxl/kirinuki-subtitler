@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import { app } from "../lib/app.svelte";
   import { MAX_SPEAKERS, MIN_LINE, lineIn, linesAt, speakerIndex, speakerName, updateLine } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
   import type { Line } from "../lib/types";
-  import { formatShort } from "../lib/time";
+  import Cell from "./Cell.svelte";
   import Chip from "./Chip.svelte";
   import Icon from "./Icon.svelte";
   import TimeField from "./TimeField.svelte";
@@ -33,16 +32,34 @@
     if (session.playing && !list?.contains(document.activeElement)) reveal([...shown].at(-1));
   });
 
-  async function next(e: KeyboardEvent, l: Line) {
+  /** The value being edited, as `id:field`. It ends when another line is selected. */
+  let editing = $state<string | null>(null);
+  $effect(() => {
+    if (editing && !editing.startsWith(`${session.lineId}:`)) editing = null;
+  });
+  function enter(e: KeyboardEvent) {
+    if (e.key !== "Enter" || e.ctrlKey || e.target !== document.body || !session.line) return;
+    e.preventDefault();
+    editing = `${session.lineId}:target`;
+  }
+  const done = (key: string) => document.hasFocus() && editing === key && (editing = null);
+  function focus(el: HTMLTextAreaElement) {
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }
+  function choose(el: HTMLSelectElement) {
+    el.focus();
+    try { el.showPicker(); } catch { /* then a click opens it */ }
+  }
+
+  function next(e: KeyboardEvent, l: Line, field: string) {
     if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
-    const field = (e.target as HTMLElement).dataset.field;
     const following = lines[lines.findIndex((x) => x.id === l.id) + 1];
     session.seal();
     if (!following) return;
     session.selectLine(following);
-    await tick();
-    list?.querySelector<HTMLElement>(`[data-line="${following.id}"] [data-field="${field}"]`)?.focus();
+    editing = `${following.id}:${field}`;
   }
 
   function setTime(l: Line, edge: "start" | "end", t: number) {
@@ -52,7 +69,6 @@
   }
 
   function setSpeaker(l: Line, select: HTMLSelectElement) {
-    if (session.lineId !== l.id) session.selectLine(l);
     if (select.value === "new") session.assign(session.doc.speakers.length + 1);
     else session.giveLine(l.id, select.value || undefined);
     select.blur(); // so the number keys work again
@@ -62,14 +78,9 @@
   const speed = (l: Line) => [...l.target.replace(/\s/g, "")].length / (l.end - l.start);
   const remember = (e: Event) => (session.caret = (e.currentTarget as HTMLTextAreaElement).selectionStart);
 
-  /** Select a row. A click on one of its texts goes on to edit that text. */
-  async function pick(e: MouseEvent, l: Line) {
-    const field = (e.target as HTMLElement).closest<HTMLElement>("[data-text]")?.dataset.text;
-    if (session.lineId === l.id) return;
-    session.selectLine(l);
-    if (!field) return;
-    await tick();
-    list?.querySelector<HTMLElement>(`[data-line="${l.id}"] [data-field="${field}"]`)?.focus();
+  /** A click only selects; a double click edits what it is on. */
+  function pick(l: Line) {
+    if (session.lineId !== l.id) session.selectLine(l);
   }
 
   /** Listen again to the clip the selected line is in, or to everything. */
@@ -80,6 +91,8 @@
   }
   const busy = $derived(!!app.job);
 </script>
+
+<svelte:window onkeydown={enter} />
 
 <section class="panel main">
   <header>
@@ -100,42 +113,41 @@
       {#each visible as l, i (l.id)}
         {const selected = $derived(session.lineId === l.id)}
         {const who = $derived(speakerIndex(session.doc, l))}
-        <!-- Clicking anywhere on a row selects it; the keyboard uses the arrow keys and the fields inside. -->
+        <!-- Clicking anywhere on a row selects it; the keyboard uses the arrow keys and Enter. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
           class={["columns row", { selected, shown: shown.has(l.id) }]} data-line={l.id}
-          style:top="{(first + i) * ROW}px" style:height="{ROW}px" onclick={(e) => pick(e, l)}
+          style:top="{(first + i) * ROW}px" style:height="{ROW}px" onclick={() => pick(l)}
         >
           <span class="dim">{first + i + 1}</span>
-          <span class="who">
+          <span class="who" ondblclick={() => (editing = `${l.id}:speaker`)}>
             <Chip doc={session.doc} index={who} /><span class="cut">{speakerName(session.doc, who)}</span>
-            <select value={l.speaker ?? ""} onchange={(e) => setSpeaker(l, e.currentTarget)} aria-label="Speaker">
-              <option value="">{speakerName(session.doc, -1)}</option>
-              {#each session.doc.speakers as s, n (s.id)}<option value={s.id}>{n + 1} {speakerName(session.doc, n)}</option>{/each}
-              {#if session.doc.speakers.length < MAX_SPEAKERS}<option value="new">New speaker</option>{/if}
-            </select>
+            {#if editing === `${l.id}:speaker`}
+              <select value={l.speaker ?? ""} onchange={(e) => setSpeaker(l, e.currentTarget)} onblur={() => done(`${l.id}:speaker`)} aria-label="Speaker" {@attach choose}>
+                <option value="">{speakerName(session.doc, -1)}</option>
+                {#each session.doc.speakers as s, n (s.id)}<option value={s.id}>{n + 1} {speakerName(session.doc, n)}</option>{/each}
+                {#if session.doc.speakers.length < MAX_SPEAKERS}<option value="new">New speaker</option>{/if}
+              </select>
+            {/if}
           </span>
-          {#if selected}
-            <input
-              class="inline source" data-field="source" lang="ja" value={l.source} aria-label="Japanese" spellcheck="false"
-              oninput={(e) => session.edit(updateLine(session.doc, l.id, { source: e.currentTarget.value }), `source:${l.id}`)}
-              onkeydown={(e) => next(e, l)}
-            />
+          <Cell
+            id={l.id} field="source" label="Japanese" look="source" lang="ja" bind:editing value={l.source}
+            oninput={(e) => session.edit(updateLine(session.doc, l.id, { source: e.currentTarget.value }), `source:${l.id}`)}
+            onkeydown={(e) => next(e, l, "source")}
+          />
+          {#if editing === `${l.id}:target`}
             <div class="editor">
               <textarea
                 data-field="target" lang="zh-CN" rows={l.target.split("\n").length} value={l.target} aria-label="Chinese" spellcheck="false"
                 oninput={(e) => { remember(e); session.edit(updateLine(session.doc, l.id, { target: e.currentTarget.value }), `target:${l.id}`); }}
-                onkeyup={remember} onclick={remember} onkeydown={(e) => next(e, l)}
+                onkeyup={remember} onclick={remember} onkeydown={(e) => next(e, l, "target")} onblur={() => done(`${l.id}:target`)} {@attach focus}
               ></textarea>
             </div>
-            <TimeField fps={session.fps} label="Start" value={l.start} onset={(t) => setTime(l, "start", t)} />
-            <TimeField fps={session.fps} label="End" value={l.end} onset={(t) => setTime(l, "end", t)} />
           {:else}
-            <span class="source cut" data-text="source" lang="ja">{l.source}</span>
-            <span class="target cut" data-text="target" lang="zh-CN">{l.target}</span>
-            <span class="dim">{formatShort(l.start, session.fps)}</span>
-            <span class="dim">{formatShort(l.end, session.fps)}</span>
+            <span class="target cut" data-text="target" lang="zh-CN" ondblclick={() => (editing = `${l.id}:target`)}>{l.target || "\u00a0"}</span>
           {/if}
+          <TimeField id={l.id} field="start" label="Start" bind:editing fps={session.fps} value={l.start} onset={(t) => setTime(l, "start", t)} />
+          <TimeField id={l.id} field="end" label="End" bind:editing fps={session.fps} value={l.end} onset={(t) => setTime(l, "end", t)} />
           {#if speed(l) > 9}<span class="fast" title="Characters a second"><Icon name="warning" size={14} />{Math.round(speed(l))}/s</span>{/if}
         </div>
       {/each}
@@ -154,8 +166,6 @@
   .who { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 500; }
   .who select { position: absolute; inset: -6px 0; opacity: 0; width: 100%; }
   .who:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 3px; }
-  .source { color: var(--ink-3); }
-  .source:focus { color: var(--ink); }
   .target { font-size: 14px; font-weight: 500; }
   .row > .cut { line-height: 34px; white-space: nowrap; }
   /* Grows over the rows below when there is more text than fits. */

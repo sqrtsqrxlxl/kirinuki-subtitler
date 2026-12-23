@@ -2,8 +2,9 @@
   import { app } from "../lib/app.svelte";
   import { MIN_CLIP, updateClip } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
-  import { formatShort, formatLength } from "../lib/time";
+  import { formatLength } from "../lib/time";
   import type { Clip } from "../lib/types";
+  import Cell from "./Cell.svelte";
   import Icon from "./Icon.svelte";
   import TimeField from "./TimeField.svelte";
 
@@ -11,6 +12,15 @@
   const clips = $derived(session.doc.clips);
   const clip = $derived(clips.find((c) => c.id === session.clipId));
   const heard = $derived(session.media!.hasAudio);
+
+  /** The value being edited, as `id:field`. */
+  let editing = $state<string | null>(null);
+  const leave = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => e.key === "Enter" && !e.isComposing && e.currentTarget.blur();
+  function enter(e: KeyboardEvent) {
+    if (e.key !== "Enter" || e.target !== document.body || !clip) return;
+    e.preventDefault();
+    editing = `${clip.id}:name`;
+  }
 
   function setStart(c: Clip, start: number) {
     if (c.end - start < MIN_CLIP) return app.fail("A clip must end after it starts.");
@@ -20,6 +30,8 @@
   /** What has no subtitles yet comes first; after that, the selected clip once more. */
   const make = () => (session.unmade.length ? session.makeSubtitles(session.unmade) : session.remake(clip ? [clip] : clips.length ? clips : [session.whole]));
 </script>
+
+<svelte:window onkeydown={enter} />
 
 <section class="panel main">
   <header>
@@ -32,21 +44,18 @@
   <div class="columns head"><span>Name</span><span>Notes</span><span>Start</span><span>Length</span><span></span></div>
   <div class="list">
     {#each clips as c, i (c.id)}
-      <!-- The fields inside select the row too, so the keyboard can do the same. -->
+      <!-- The keyboard edits with Enter. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class={["columns row", { selected: session.clipId === c.id }]} data-clip={c.id} onclick={() => (session.clipId = c.id)} onfocusin={() => (session.clipId = c.id)}>
-        <input
-          class="inline name" value={c.title} placeholder="Clip {i + 1}" aria-label="Clip name" spellcheck="false"
+      <div class={["columns row", { selected: session.clipId === c.id }]} data-clip={c.id} onclick={() => (session.clipId = c.id)}>
+        <Cell
+          id={c.id} field="name" label="Clip name" look="name" bind:editing value={c.title} placeholder="Clip {i + 1}" onkeydown={leave}
           oninput={(e) => session.edit(updateClip(session.doc, c.id, { title: e.currentTarget.value }), `title:${c.id}`)}
-          onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
-        <input
-          class="inline notes" value={c.notes ?? ""} aria-label="Notes" spellcheck="false"
+        <Cell
+          id={c.id} field="notes" label="Notes" look="notes" bind:editing value={c.notes ?? ""} onkeydown={leave}
           oninput={(e) => session.edit(updateClip(session.doc, c.id, { notes: e.currentTarget.value }), `notes:${c.id}`)}
-          onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
-        {#if session.clipId === c.id}<TimeField fps={session.fps} label="Start" value={c.start} onset={(t) => setStart(c, t)} />
-        {:else}<span class="dim">{formatShort(c.start, session.fps)}</span>{/if}
+        <TimeField id={c.id} field="start" label="Start" bind:editing fps={session.fps} value={c.start} onset={(t) => setStart(c, t)} />
         <span class="dim">{formatLength(c.end - c.start)}</span>
         <button class="btn icon play" onclick={() => session.playRange(c)} aria-label="Play clip" title="Play clip"><Icon name="play" /></button>
       </div>
@@ -59,7 +68,5 @@
   .columns { column-gap: 16px; }
   .list { flex: 1; min-height: 0; overflow-y: auto; }
   .row { height: 46px; }
-  .name { font-size: 14px; font-weight: 600; }
-  .notes { color: var(--ink-2); }
   .play { width: 28px; height: 28px; }
 </style>

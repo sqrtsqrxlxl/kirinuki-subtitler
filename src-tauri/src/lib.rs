@@ -93,6 +93,11 @@ fn load_project(state: State<App>, id: String) -> Answer<Project> {
 }
 
 #[tauri::command]
+fn project_file(state: State<App>, id: String) -> Option<PathBuf> {
+    state.store.project_file(&id)
+}
+
+#[tauri::command]
 fn relink_project(state: State<App>, id: String, path: String) -> Answer<Project> {
     state.store.relink(&id, Path::new(&path)).map_err(say)
 }
@@ -366,7 +371,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            list_projects, create_project, open_project, save_project_as, load_spectrogram, load_samples, delete_project, load_project, relink_project, save_doc,
+            list_projects, create_project, open_project, save_project_as, load_spectrogram, load_samples, delete_project, load_project, project_file, relink_project, save_doc,
             prepare_media, load_peaks, make_subtitles, translate_lines, export_project, cancel_job,
             get_settings, save_translation, test_translation, list_fonts, log_path, log_problem
         ])

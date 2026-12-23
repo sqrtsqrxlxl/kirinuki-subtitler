@@ -99,12 +99,12 @@
   const palette = $derived.by(() => {
     void app.dark;
     if (!width) return null;
-    const names = ["font", "glow", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "sound-0", "sound-1", "sound-2", "sound-3", "sound-4"] as const;
+    const names = ["font", "glow", "panel", "panel-2", "head", "well", "line", "line-2", "btn-line", "ink", "ink-3", "violet", "orange", "aqua", "aqua-line", "on-aqua", "wave", "wave-core", "rim", "ghost", "silent", "loud"] as const;
     return Object.fromEntries(names.map((n) => [n, colour(`--${n}`)])) as Record<(typeof names)[number], string>;
   });
   type Palette = NonNullable<typeof palette>;
 
-  const sound = $derived(palette && new Sound(session.id, ramp([0, 1, 2, 3, 4].map((i) => palette![`sound-${i}` as "sound-0"])), () => arrived++));
+  const sound = $derived(palette && new Sound(session.id, ramp([palette.silent, palette.loud]), () => arrived++));
 
   function rulerStep(): number {
     return [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * zoom >= 80) ?? 7200;
@@ -212,7 +212,7 @@
     strip(0, RULER, c.head);
     strip(CLIPS_Y, CLIPS, cutting ? c.panel : c.well);
     strip(SOUND_Y, soundH, c.well);
-    if (spectrumH) strip(SPECTRUM_Y, spectrumH, c["sound-0"]);
+    if (spectrumH) strip(SPECTRUM_Y, spectrumH, c.silent);
     for (let i = 0; i < tracks.length; i++) strip(TRACKS_Y + i * trackH, trackH, i % 2 ? c["panel-2"] : c.panel);
 
     if (spectrumH && session.media?.hasAudio) sound.drawSpectrogram(g, origin, zoom, session.duration, SPECTRUM_Y, width, spectrumH);

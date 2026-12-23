@@ -3,6 +3,7 @@ import * as edit from "./edit";
 import { History } from "./history";
 import { chain, place, type Box } from "./layout";
 import { Saver, type SaveState } from "./saver";
+import { ramp } from "./sound";
 import { formatFrames, formatTime, parseFrames } from "./time";
 import type { Doc, Line } from "./types";
 
@@ -139,4 +140,9 @@ test("overlapping subtitles stack, and one that moved up stays up", () => {
   expect([...place([box(a, { row: "middle" }), box(b, { row: "middle" })], 1000)]).toEqual([["a", 460], ["b", 540]]);
   // Side by side there is room for both.
   expect(place([box(a), box(b, { left: 200 })], 1000).get("b")).toBe(870);
+});
+
+test("a spectrogram without colour is grey all the way, however its ends are written", () => {
+  const table = ramp(["#000", "#ffffff"]);
+  for (let v = 0; v < 256; v++) expect([...table.subarray(v * 4, v * 4 + 4)]).toEqual([v, v, v, 255]);
 });

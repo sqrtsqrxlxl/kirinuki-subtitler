@@ -7,6 +7,7 @@
   import { isProjectFile, pickProject, pickProjectTarget, pickVideo, withoutEnding } from "../lib/project-file";
   import { formatLength } from "../lib/time";
   import type { ProjectSummary } from "../lib/types";
+  import DarkButton from "./DarkButton.svelte";
   import Icon from "./Icon.svelte";
 
   let { onopen }: { onopen: (id: string) => void } = $props();
@@ -41,6 +42,9 @@
   });
   const drop = (path: string) => attempt(() => (isProjectFile(path) ? openFile(path) : create(path)));
 
+  /** The name of the folder a file is in. */
+  const folderOf = (file: string) => file.split(/[\\/]/).at(-2) ?? "";
+
   function enter(p: ProjectSummary) {
     if (p.fileMissing) app.fail(`The project file is not at ${p.file} any more. If you moved it, use “Open project” to find it.`);
     else onopen(p.id);
@@ -72,6 +76,7 @@
   <header>
     <h1>Subtitler</h1>
     <span class="grow"></span>
+    <DarkButton />
     <button class="btn icon" onclick={() => (app.settingsOpen = true)} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
   </header>
   <main class={["panel main", { dragging }]}>
@@ -93,7 +98,7 @@
             <span class="text">
               <span class="name cut">{p.name}</span>
               {#if p.fileMissing || p.videoMissing}<span class="moved"><Icon name="warning" size={14} />{p.fileMissing ? "Project" : "Video"} not found</span>
-              {:else}<span class="date">{new Date(p.updatedMs).toLocaleDateString()}</span>{/if}
+              {:else}<span class="date"><span class="cut">{p.file ? folderOf(p.file) : "No project file"}</span><span>{new Date(p.updatedMs).toLocaleDateString()}</span></span>{/if}
             </span>
           </button>
           <button class="btn icon small remove" onclick={() => remove(p)} aria-label="{p.file ? 'Remove' : 'Delete'} {p.name}" title={p.file ? "Remove from this list" : "Delete"}><Icon name={p.file ? "close" : "trash"} /></button>
@@ -105,7 +110,7 @@
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
-  .shell > header { flex: none; display: flex; align-items: center; height: 47px; padding: 0 8px 0 14px; }
+  .shell > header { flex: none; display: flex; align-items: center; gap: 8px; height: 47px; padding: 0 8px 0 14px; }
   h1 { font-size: 15px; font-weight: 700; }
   main { flex: 1; margin: 0 var(--gap) var(--gap); }
   .dragging { box-shadow: var(--panel-shadow), 0 0 0 3px var(--aqua); }
@@ -122,6 +127,7 @@
   .length { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px; background: rgb(7 5 13 / 0.85); color: #f2eefb; font-size: 12px; font-weight: 600; }
   .text { display: grid; gap: 2px; padding: 9px 12px 10px; }
   .name { font-size: 14px; font-weight: 600; }
+  .date { display: flex; justify-content: space-between; gap: 12px; }
   .date, .moved { font-size: 12px; color: var(--ink-3); }
   .moved { display: flex; align-items: center; gap: 5px; color: var(--warning); font-weight: 600; }
   .remove { position: absolute; right: 7px; top: 7px; opacity: 0; }

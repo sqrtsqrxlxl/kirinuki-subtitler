@@ -68,6 +68,7 @@ const invoke = async (cmd, args = {}) => {
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const find = async (xpath) => (await wd("POST", `/session/${sid}/element`, { using: "xpath", value: xpath }))[ELEMENT];
 const click = async (xpath) => wd("POST", `/session/${sid}/element/${await find(xpath)}/click`, {});
+const twice = (xpath) => js("const e = document.evaluate(arguments[0], document, null, 9).singleNodeValue; for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) e.dispatchEvent(new MouseEvent(t, { bubbles: true }))", xpath);
 const button = (text) => click(`//button[contains(normalize-space(.), "${text}")]`);
 const tab = (name) => click(`//button[@role='tab' and normalize-space(.)='${name}']`);
 const labelled = (name) => click(`//button[@aria-label="${name}"]`);
@@ -108,6 +109,7 @@ try {
   rmSync(copy, { force: true });
   await assert.rejects(invoke("create_project", { path: "/nope.mp4", file }), /not found/);
   const { id } = await invoke("create_project", { path: video, file });
+  assert.equal(await invoke("project_file", { id }), file);
   await wd("POST", `/session/${sid}/refresh`, {});
   await until("project in the list", () => js("return !!document.querySelector('.project')"));
   await click("//button[contains(@class,'project')]");
@@ -120,7 +122,7 @@ try {
   await keys("i");
   await js("document.querySelector('canvas').scrollIntoView()");
   const box = await js("const r=document.querySelector('canvas').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width}");
-  for (let i = 0; i < 5; i++) await keys("\uE014"); // 5 seconds each
+  for (let i = 0; i < 5; i++) await keys(SHIFT, "\uE014"); // 5 seconds each
   await keys("o");
   let doc = await saved(id);
   assert.equal(doc.clips.length, 1);
@@ -162,7 +164,15 @@ try {
   // The two bugs that lost work in the old app.
   const before = doc.lines[0].target;
   const target = "//textarea[@data-field='target']";
-  await click("(//div[@data-line])[1]");
+  const chinese = (n) => `(//div[@data-line])[${n}]//span[@data-text='target']`;
+  // A click only selects, so a key pressed after it writes nothing.
+  await click(chinese(1));
+  assert.ok(await js("return !document.querySelector('.list input, .list textarea') && document.activeElement === document.body"));
+  await twice("(//div[@data-line])[1]//span[@data-text='start']");
+  assert.equal(await js("return document.activeElement.dataset.field"), "start");
+  await keys("\uE00C");
+  assert.ok(await js("return !document.querySelector('.list input')"));
+  await twice(chinese(1));
   await type(target, "改");
   await tab("Style");
   await js("const s = document.querySelector('select[aria-label=Weight]'); s.value = '400'; s.dispatchEvent(new Event('change', { bubbles: true }))");
@@ -190,7 +200,8 @@ try {
   assert.ok(now.lines[0].end < l.end && now.lines[0].start === l.start, `${l.end} -> ${now.lines[0].end}`);
   await keys(CTRL, "z");
   assert.equal((await saved(id)).lines[0].end, l.end);
-  await click("(//div[@data-line])[1]//span[@data-text='target'] | (//div[@data-line])[1]//textarea");
+  await click(chinese(1));
+  await keys("\uE007");
   assert.equal(await js("return document.activeElement.dataset.field"), "target");
   await keys(CTRL, "\uE007");
   now = await saved(id);
@@ -206,7 +217,7 @@ try {
   pass("lines can be retimed, split, merged and deleted, and all of it undone");
 
   // Blank one translation and fill it in again.
-  await click("(//div[@data-line])[1]");
+  await twice(chinese(1));
   await type(target, `${CTRL}a${CTRL}\uE003`);
   await button("Translate");
   await until("filled in", async () => (await saved(id)).lines[0].target === "补上的译文");
@@ -339,6 +350,23 @@ try {
   await zoom(0);
   await sleep(800);
   pass("speakers have tracks, overlap on screen, and can be placed freely");
+
+  // One panel is outlined, the one last clicked. The colours switch and stay switched.
+  const outlined = () => js("return [...document.querySelectorAll('.panel[data-active]')].map(e => e.querySelector('h2')?.innerText ?? e.ariaLabel)");
+  await drag(area.x + 5, area.y + 60, area.x + 6, area.y + 60);
+  assert.deepEqual(await outlined(), ["Timeline"]);
+  await tab("Subtitles");
+  assert.deepEqual(await outlined(), ["Subtitles"]);
+  const theme = () => js("return document.documentElement.dataset.theme");
+  const first = await theme();
+  await click("//button[contains(@aria-label,' colours')]");
+  assert.notEqual(await theme(), first);
+  assert.equal(await js("return localStorage.theme"), await theme());
+  await sleep(600);
+  await shot("4g-other-colours");
+  await click("//button[contains(@aria-label,' colours')]");
+  assert.ok(await bodyHas("Translation: stand-in, this computer"));
+  pass("the panel in use is outlined, and light and dark switch");
 
   await tab("Export");
   await shot("5-export");

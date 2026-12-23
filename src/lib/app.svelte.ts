@@ -1,5 +1,6 @@
 // State shared by the whole window: settings, messages and the one slow job.
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "./api";
 import { newId } from "./edit";
 import type { Settings } from "./types";
@@ -10,8 +11,8 @@ export type JobKind = "prepare" | "subtitles" | "translate" | "export";
 export interface Action { name: string; run: () => void }
 
 class AppState {
-  /** The colour scheme of the system. */
-  dark = $state(true);
+  /** The colour scheme: what was last chosen with the button, or else the system's. */
+  dark = $state(false);
 
   settings = $state.raw<Settings | null>(null);
   settingsOpen = $state(false);
@@ -23,10 +24,31 @@ class AppState {
   notice = $state.raw<{ text: string; bad: boolean; action?: Action } | null>(null);
   job = $state<{ id: string; kind: JobKind; fraction: number; message: string; cancelling: boolean } | null>(null);
 
+  /** Call before anything is drawn. */
+  startColours() {
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const chosen = localStorage.theme;
+    this.show(chosen ? chosen === "dark" : system.matches);
+    if (chosen) this.colourTitleBar();
+    system.addEventListener("change", () => !localStorage.theme && this.show(system.matches));
+  }
+
+  private show(dark: boolean) {
+    document.documentElement.dataset.theme = dark ? "dark" : "light"; // first, because the timeline reads its colours from there
+    this.dark = dark;
+  }
+
+  toggleDark() {
+    this.show(!this.dark);
+    localStorage.theme = this.dark ? "dark" : "light";
+    this.colourTitleBar();
+  }
+
+  private colourTitleBar() {
+    void getCurrentWindow().setTheme(this.dark ? "dark" : "light").catch(() => {});
+  }
+
   async start() {
-    const scheme = matchMedia("(prefers-color-scheme: dark)");
-    this.dark = scheme.matches;
-    scheme.addEventListener("change", () => (this.dark = scheme.matches));
     await listen<{ id: string; fraction: number; message: string }>("progress", ({ payload }) => {
       if (this.job?.id !== payload.id) return;
       this.job.fraction = payload.fraction;

@@ -32,9 +32,11 @@ The fonts of the subtitles themselves have nothing to do with any of this.
 
 ## Parts
 
-- `.panel` is a raised surface with a 40 px header. `.panel.main` is the one the screen is about.
+- `.panel` is a raised surface with a 40 px header. The one last clicked, or reached with the
+  keyboard, has a violet outline; no other has. `.panel.main` is where each screen starts.
 - `.btn` with `.icon`, `.small`, `.primary` (orange) or `.on` (violet, for a tool or switch that is on).
 - `.field` is a sunken box; `.inline` looks like text until it is touched.
+- `Cell.svelte` is a value in a table: text until it is double-clicked.
 - `.columns` with `.head` and `.row` is a table; the panel sets `--columns`.
 - `Icon.svelte` has every icon. `Chip.svelte` is a speaker's number on their colour.
 - `lib/speaker-colors.ts` turns a speaker's colour into the bright one for dark and the pastel for light.

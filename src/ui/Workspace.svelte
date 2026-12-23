@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { pickProjectTarget, pickVideo } from "../lib/project-file";
+  import { translatorOf } from "../lib/services";
   import type { Session, Tab } from "../lib/session.svelte";
   import ClipsPanel from "./ClipsPanel.svelte";
+  import DarkButton from "./DarkButton.svelte";
   import ExportPanel from "./ExportPanel.svelte";
   import Icon from "./Icon.svelte";
   import JobBar from "./JobBar.svelte";
@@ -35,13 +38,36 @@
 
   async function saveAs() {
     try {
-      const file = await pickProjectTarget("Save project as", session.name);
+      const file = await pickProjectTarget("Save project as", session.file ?? session.name);
       if (!file) return;
       await session.saveAs(file);
       app.tell(`Saved as ${file}`);
     } catch (e) {
       app.fail(e);
     }
+  }
+
+  // ---- the panel being worked in: the last one clicked, or reached with the keyboard
+
+  let shell: HTMLElement;
+  let active: HTMLElement | null = null;
+  function activate(panel: HTMLElement | null | undefined) {
+    if (!panel || panel === active) return;
+    active?.removeAttribute("data-active");
+    active = panel;
+    panel.setAttribute("data-active", "");
+  }
+  const activateAt = (e: Event) => activate((e.target as Element).closest<HTMLElement>(".panel"));
+  /** Every screen starts in its main panel. */
+  const activateMain = () => activate(shell.querySelector<HTMLElement>(".panel.main"));
+  $effect(() => {
+    void session.tab;
+    if (session.media && !active?.isConnected) activateMain();
+  });
+  async function show(tab: Tab) {
+    session.tab = tab;
+    await tick();
+    activateMain();
   }
 
   // ---- the divider between video and panel
@@ -75,7 +101,7 @@
     if (e.ctrlKey || e.metaKey) {
       if (key === "z") return done(() => (e.shiftKey ? session.redo() : session.undo()));
       if (key === "y") return done(() => session.redo());
-      if (key === "s") return done(() => void (e.shiftKey ? saveAs() : session.save().catch(() => {})));
+      if (key === "s") return done(() => void (e.shiftKey || !session.file ? saveAs() : session.save().catch(() => {})));
       // Speakers also while typing.
       const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
       if (digit) return done(() => session.assign(Number(digit)));
@@ -107,8 +133,8 @@
       case "delete": return done(() => (session.tab === "clips" ? session.removeClip() : session.deleteLine()));
       case "arrowup": return done(() => session.stepLine(-1));
       case "arrowdown": return done(() => session.stepLine(1));
-      case "arrowleft": return done(() => session.seek(session.time - (e.shiftKey ? 1 : 5)));
-      case "arrowright": return done(() => session.seek(session.time + (e.shiftKey ? 1 : 5)));
+      case "arrowleft": return done(() => (e.shiftKey ? session.seek(session.time - 5) : session.stepFrame(-1)));
+      case "arrowright": return done(() => (e.shiftKey ? session.seek(session.time + 5) : session.stepFrame(1)));
       case ",": return done(() => session.stepFrame(-1));
       case ".": return done(() => session.stepFrame(1));
     }
@@ -117,7 +143,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="shell">
+<div class="shell" bind:this={shell} onpointerdowncapture={activateAt} onfocusincapture={activateAt}>
   <div class="band"></div>
   <header>
     <div class="left">
@@ -126,14 +152,16 @@
     </div>
     <div class="tabs" role="tablist">
       {#each tabs as [id, name] (id)}
-        <button role="tab" aria-selected={session.tab === id} onclick={() => (session.tab = id)}>{name}</button>
+        <button role="tab" aria-selected={session.tab === id} onclick={() => show(id)}>{name}</button>
       {/each}
     </div>
     <div class="right">
       <button class="btn icon" disabled={!session.canUndo} onclick={() => session.undo()} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
       <button class="btn icon" disabled={!session.canRedo} onclick={() => session.redo()} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" /></button>
-      <button class="btn icon" onclick={saveAs} aria-label="Save as" title="Save as (Ctrl+Shift+S)"><Icon name="save" /></button>
+      {#if session.file}<button class="btn icon" onclick={saveAs} aria-label="Save as" title="Save as (Ctrl+Shift+S)"><Icon name="save" /></button>
+      {:else}<button class="btn" onclick={saveAs} title="Save project (Ctrl+S)"><Icon name="save" />Save project</button>{/if}
       <button class="btn icon" onclick={() => (help = true)} aria-label="Keys" title="Keys"><Icon name="keys" /></button>
+      <DarkButton />
       <button class="btn icon" onclick={() => (app.settingsOpen = true)} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
     </div>
   </header>
@@ -180,10 +208,13 @@
       <span>{Number(session.fps.toFixed(3))} fps</span>
       <span>{session.media.width} × {session.media.height}</span>
       {#if session.media.sampleRate}<span>{session.media.sampleRate / 1000} kHz</span>{/if}
+      <span class="using">Speech: Haas, this computer</span>
+      <button class="using" onclick={() => (app.settingsOpen = true)} title="Settings">Translation: {translatorOf(app.settings!)}</button>
       <span class="grow"></span>
       <JobBar />
     {/if}
     <span class="grow"></span>
+    <span class="cut file" title={session.file}><bdi>{session.file ?? "No project file"}</bdi></span>
     <span class={["state", { failed: session.saveState === "failed" }]}>
       {session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving" : "Not saved"}
     </span>
@@ -210,5 +241,10 @@
   .waiting { flex: 1; display: grid; gap: 14px; place-content: center; justify-items: center; }
   .row { display: flex; gap: 8px; }
   footer { flex: none; display: flex; align-items: center; gap: 20px; height: 26px; padding: 0 12px; background: var(--head); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  footer > span:not(.file), footer > button { flex: none; }
+  footer > span.grow:not(.file) { flex: 1 0 0; }
+  footer button { height: 20px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: 3px; background: none; }
+  footer button:hover { background: var(--line); color: var(--ink); }
+  .file { flex: 0 1 auto; direction: rtl; text-align: left; }
   .state.failed { color: var(--warning); font-weight: 700; }
 </style>

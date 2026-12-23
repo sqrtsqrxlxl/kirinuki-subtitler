@@ -137,6 +137,11 @@ impl Store {
         read_json(&self.dir(id).ok()?.join("link.json")).ok()
     }
 
+    /// None for projects from before 0.5, until they are saved as a file.
+    pub fn project_file(&self, id: &str) -> Option<PathBuf> {
+        self.link(id).map(|l| l.file)
+    }
+
     /// Where a project's clips and subtitles are saved.
     fn file(&self, id: &str) -> Result<PathBuf> {
         let own = self.dir(id)?.join("project.json");

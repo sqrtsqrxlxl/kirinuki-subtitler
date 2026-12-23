@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import "./app.css";
 import { api } from "./lib/api";
+import { app } from "./lib/app.svelte";
 import App from "./ui/App.svelte";
 
 const report = (e: unknown) => void api.logProblem(e instanceof Error ? (e.stack ?? e.message) : String(e)).catch(() => {});
@@ -16,4 +17,5 @@ addEventListener("contextmenu", (e) => {
   if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
 });
 
+app.startColours();
 mount(App, { target: document.getElementById("app")! });

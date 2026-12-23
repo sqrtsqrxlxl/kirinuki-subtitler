@@ -8,6 +8,8 @@ export const api = {
   saveProjectAs: (id: string, file: string) => invoke<Project>("save_project_as", { id, file }),
   deleteProject: (id: string) => invoke<void>("delete_project", { id }),
   loadProject: (id: string) => invoke<Project>("load_project", { id }),
+  /** Null for a project from before 0.5 that the app still keeps to itself. */
+  projectFile: (id: string) => invoke<string | null>("project_file", { id }),
   relinkProject: (id: string, path: string) => invoke<Project>("relink_project", { id, path }),
   saveDoc: (id: string, doc: Doc) => invoke<void>("save_doc", { id, doc }),
   loadPeaks: async (id: string) => new Uint8Array(await invoke<ArrayBuffer>("load_peaks", { id })),

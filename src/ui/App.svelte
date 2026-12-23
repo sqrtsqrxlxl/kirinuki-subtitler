@@ -15,7 +15,7 @@
 
   async function open(id: string) {
     try {
-      const s = new Session(await api.loadProject(id));
+      const s = new Session(await api.loadProject(id), await api.projectFile(id));
       session = s;
       await s.prepare();
     } catch (e) {

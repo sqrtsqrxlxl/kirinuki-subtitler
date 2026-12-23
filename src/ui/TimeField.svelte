@@ -1,21 +1,20 @@
 <script lang="ts">
   import { formatFrames, formatShort, parseFrames } from "../lib/time";
-  let { value, fps, label, onset }: { value: number; fps: number; label: string; onset: (t: number) => void } = $props();
+  import Cell from "./Cell.svelte";
+
+  let { value, fps, label, field, editing = $bindable(), id, onset }: {
+    value: number; fps: number; label: string; field: string; editing: string | null; id: string; onset: (t: number) => void;
+  } = $props();
 
   function commit(e: Event & { currentTarget: HTMLInputElement }) {
-    const el = e.currentTarget;
-    const t = parseFrames(el.value, fps);
+    const t = parseFrames(e.currentTarget.value, fps);
     if (t !== null && formatFrames(t, fps) !== formatFrames(value, fps)) onset(t);
-    el.value = formatShort(value, fps); // what was accepted, or the old time when it was not a time
+  }
+
+  function key(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    if (e.key === "Escape") e.currentTarget.value = formatShort(value, fps);
+    if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
   }
 </script>
 
-<input
-  class="inline" value={formatShort(value, fps)} aria-label={label} title={label} spellcheck="false"
-  onchange={commit}
-  onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-/>
-
-<style>
-  .inline { width: calc(100% + 14px); padding: 0 6px; margin: 0 -7px; font-size: 12px; }
-</style>
+<Cell {id} {field} {label} bind:editing look="dim time" value={formatShort(value, fps)} onchange={commit} onkeydown={key} />

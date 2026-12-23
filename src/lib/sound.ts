@@ -48,9 +48,11 @@ class Tiles<T> {
   }
 }
 
-/** Four colours, silent to loud, as a table of 256. */
+/** Colours from silent to loud as a table of 256. */
 export function ramp(colours: readonly string[]): Uint8ClampedArray {
-  const rgb = colours.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  // The build shortens #000000 to #000.
+  const long = (c: string) => (c.length === 4 ? c.replace(/[^#]/g, "$&$&") : c);
+  const rgb = colours.map(long).map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
   const out = new Uint8ClampedArray(256 * 4);
   for (let v = 0; v < 256; v++) {
     const at = (v / 255) * (rgb.length - 1), i = Math.min(Math.floor(at), rgb.length - 2);

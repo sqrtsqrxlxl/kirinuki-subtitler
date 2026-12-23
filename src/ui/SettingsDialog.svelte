@@ -3,10 +3,10 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
+  import { SERVICES } from "../lib/services";
   import type { Provider } from "../lib/types";
   import Icon from "./Icon.svelte";
 
-  const services: [Provider, string][] = [["deepseek", "DeepSeek"], ["openai", "OpenAI"], ["anthropic", "Claude (Anthropic)"], ["custom", "Other"], ["local", "This computer"]];
   const saved = app.settings!;
   let provider = $state<Provider>(saved.provider);
   let key = $state("");
@@ -57,7 +57,7 @@
   <form onsubmit={save}>
     <fieldset>
       <legend>Translate with</legend>
-      {#each services as [id, name] (id)}
+      {#each SERVICES as [id, name] (id)}
         <label class={["card", { chosen: provider === id }]}>
           <input type="radio" bind:group={provider} value={id} onchange={() => (result = null)} /><span class="grow">{name}</span>
           {#if id === "local" && !app.settings!.localReady}<span class="fact">5.1 GB</span>{:else if app.settings!.hasKey[id]}<Icon name="check" />{/if}

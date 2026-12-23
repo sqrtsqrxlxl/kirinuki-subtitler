@@ -28,36 +28,35 @@
   --halo: 0 0 0 3px rgb(91 63 212 / 0.14);
   /* The timeline */
   --wave: #9a8fc0; --wave-core: #3f3470; --rim: #221a3e; --ghost: rgb(34 26 62 / 0.55);
-  /* Spectrogram, silent to loud */
-  --sound-0: #f1ecfa; --sound-1: #cdb9f2; --sound-2: #7c5be0; --sound-3: #3a1fa8; --sound-4: #221a3e;
+  /* Spectrogram: plain grey, so that only loudness shows */
+  --silent: #fff; --loud: #000;
 
   /* ---- the same in both */
   --stage: #07050d; --digits: #ff8a57;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: linear-gradient(#151024, #08060f);
-    --panel: #1a1528; --panel-2: #1f1930; --head: #211b33; --well: #110d1c; --line: #352c50; --line-2: #28213d;
-    --head-fill: linear-gradient(#2a2340, #1e1830);
-    --ink: #f2eefb; --ink-2: #b4aad2; --ink-3: #948ab4;
-    --violet: #9d85f0; --violet-fill: linear-gradient(#b5a1f8, #8a6eea); --on-violet: #150f26;
-    --selected: #32276a; --selected-fill: linear-gradient(#3d3080, #2e2462);
-    --orange: #ff6b33; --orange-fill: linear-gradient(#ff8d5c, #f5551b); --orange-line: #c2410c;
-    --warning: #ff6b33;
-    --aqua: #3be0cb; --aqua-line: #0b8272;
-    --btn-fill: linear-gradient(#3d3360, #2a2243); --btn-line: #51467a; --btn-shine: rgb(255 255 255 / 0.1);
-    --edge: inset 0 1px 0 rgb(255 255 255 / 0.07);
-    --inset: inset 0 1px 3px rgb(0 0 0 / 0.6);
-    --btn-shadow: 0 1px 0 rgb(0 0 0 / 0.55), 0 2px 3px rgb(0 0 0 / 0.35);
-    --panel-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 6px 16px rgb(0 0 0 / 0.5);
-    --orange-glow: 0 2px 10px rgb(255 107 51 / calc(0.45 * var(--glow)));
-    --violet-glow: 0 0 12px rgb(157 133 240 / calc(0.45 * var(--glow)));
-    --halo: 0 0 0 3px rgb(157 133 240 / 0.16);
-    --wave: #6a5f92; --wave-core: #c4b9ea; --rim: #fff; --ghost: rgb(255 255 255 / 0.55);
-    --sound-0: #0b0b0d; --sound-1: #2a1a5e; --sound-2: #7c4de0; --sound-3: #ff6b33; --sound-4: #ffe9b0;
-    color-scheme: dark;
-  }
+/* App.dark sets this: the button in the header, or else the system. */
+:root[data-theme="dark"] {
+  --ground: linear-gradient(#151024, #08060f);
+  --panel: #1a1528; --panel-2: #1f1930; --head: #211b33; --well: #110d1c; --line: #352c50; --line-2: #28213d;
+  --head-fill: linear-gradient(#2a2340, #1e1830);
+  --ink: #f2eefb; --ink-2: #b4aad2; --ink-3: #948ab4;
+  --violet: #9d85f0; --violet-fill: linear-gradient(#b5a1f8, #8a6eea); --on-violet: #150f26;
+  --selected: #32276a; --selected-fill: linear-gradient(#3d3080, #2e2462);
+  --orange: #ff6b33; --orange-fill: linear-gradient(#ff8d5c, #f5551b); --orange-line: #c2410c;
+  --warning: #ff6b33;
+  --aqua: #3be0cb; --aqua-line: #0b8272;
+  --btn-fill: linear-gradient(#3d3360, #2a2243); --btn-line: #51467a; --btn-shine: rgb(255 255 255 / 0.1);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --inset: inset 0 1px 3px rgb(0 0 0 / 0.6);
+  --btn-shadow: 0 1px 0 rgb(0 0 0 / 0.55), 0 2px 3px rgb(0 0 0 / 0.35);
+  --panel-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 6px 16px rgb(0 0 0 / 0.5);
+  --orange-glow: 0 2px 10px rgb(255 107 51 / calc(0.45 * var(--glow)));
+  --violet-glow: 0 0 12px rgb(157 133 240 / calc(0.45 * var(--glow)));
+  --halo: 0 0 0 3px rgb(157 133 240 / 0.16);
+  --wave: #6a5f92; --wave-core: #c4b9ea; --rim: #fff; --ghost: rgb(255 255 255 / 0.55);
+  --silent: #000; --loud: #fff;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -142,10 +141,9 @@ label.stack { display: grid; gap: 5px; }
   background: var(--head-fill); border-bottom: 1px solid var(--line); box-shadow: var(--edge);
 }
 .panel > header h2 { align-self: stretch; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 700; }
-/* The panel the screen is about. */
-.panel.main { border-color: var(--violet); box-shadow: var(--panel-shadow), var(--halo); }
-.panel.main > header h2 { box-shadow: inset 0 -2px 0 var(--violet); }
-.panel.main > header .primary { margin-left: 6px; }
+/* The panel being worked in. Workspace marks it; no other panel is outlined. */
+.panel[data-active] { border-color: var(--violet); box-shadow: var(--panel-shadow), var(--halo); }
+.panel > header .primary { margin-left: 6px; }
 
 /* A table, as a header and rows that share `--columns`. */
 .columns { display: grid; grid-template-columns: var(--columns); align-items: center; padding: 0 12px; }

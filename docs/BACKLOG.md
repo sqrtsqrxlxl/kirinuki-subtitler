@@ -16,7 +16,7 @@ once they cluster into a theme.
 
 ## Small feature ideas (not big enough for their own milestone yet)
 
-*(empty)*
+- Right-click menus with the actions for what is under the mouse, on the timeline and in the lists.
 
 ---
 
