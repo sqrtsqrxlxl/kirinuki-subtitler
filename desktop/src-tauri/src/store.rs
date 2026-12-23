@@ -35,6 +35,8 @@ pub enum Provider {
     OpenAI,
     Anthropic,
     Custom,
+    /// A model on this computer (local.rs).
+    Local,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

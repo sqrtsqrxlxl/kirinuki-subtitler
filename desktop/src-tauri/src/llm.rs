@@ -1,12 +1,12 @@
 //! Asking the translation service a question and getting text back.
 
-use crate::store::{Provider, Settings};
+use crate::{job::Job, local::Server, store::{Provider, Settings}};
 use anthropic::{
     types::beta::messages::{BetaFallbacksParam, BetaMessageParam, BetaStopReason, MessageCreateParams, BetaOutputConfig, BetaEffortLevel},
     CallError, Client,
 };
 use serde_json::{json, Value};
-use std::{fmt, time::Duration};
+use std::{fmt, path::Path, time::Duration};
 
 /// What went wrong, in words for the person using the app.
 #[derive(Debug, Clone)]
@@ -46,6 +46,7 @@ fn from_status(name: &str, status: u16, detail: &str) -> LlmError {
 enum Service {
     OpenAi { http: reqwest::Client, url: String, key: String, extra: Value },
     Anthropic(Client),
+    Local { http: reqwest::Client, server: Server },
 }
 
 pub struct Llm {
@@ -57,7 +58,27 @@ pub struct Llm {
 const TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_TOKENS: i64 = 16_000;
 
+/// Hy-MT3 only translates, and this is the wording its makers give for it.
+const LOCAL_PROMPT: &str = "将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\n";
+
 impl Llm {
+    /// The service chosen in Settings, ready to use. For the local one that means starting it.
+    pub async fn open(settings: &Settings, job: &Job, root: &Path) -> anyhow::Result<Self> {
+        if settings.provider != Provider::Local {
+            return Ok(Self::new(settings)?);
+        }
+        let server = Server::start(job, root).await?;
+        // Slow computers need a while, and it is all local, so there is no connection to lose.
+        let http = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(1800)).build()?;
+        Ok(Llm { name: "The translation model", model: "local".into(), service: Service::Local { http, server } })
+    }
+
+    /// Whether this only turns Japanese text into Chinese text and can't take instructions.
+    pub fn plain(&self) -> bool {
+        matches!(self.service, Service::Local { .. })
+    }
+
+    /// Any other service than the local one.
     pub fn new(settings: &Settings) -> Result<Self, LlmError> {
         let key = settings.key().trim().to_string();
         let custom = &settings.custom;
@@ -86,6 +107,7 @@ impl Llm {
             Provider::DeepSeek => ("DeepSeek", "deepseek-v4-pro", openai("https://api.deepseek.com", json!({"thinking": {"type": "disabled"}}))?),
             Provider::OpenAI => ("OpenAI", "gpt-6.1-terra", openai("https://api.openai.com/v1", json!({}))?),
             Provider::Anthropic => ("Anthropic", "claude-sonnet-5-6", anthropic(None)?),
+            Provider::Local => unreachable!("runs through Llm::open"),
             Provider::Custom => {
                 if !custom.base_url.trim().starts_with("http") || custom.model.trim().is_empty() {
                     return Err(fatal("Fill in the address and model name of your translation service in Settings."));
@@ -102,6 +124,13 @@ impl Llm {
         match &self.service {
             Service::OpenAi { http, url, key, extra } => self.ask_openai(http, url, key, extra, system, user).await,
             Service::Anthropic(client) => self.ask_anthropic(client, system, user).await,
+            Service::Local { http, server } => {
+                let body = json!({
+                    "messages": [{"role": "user", "content": format!("{LOCAL_PROMPT}{user}")}],
+                    "temperature": 0.7, "top_p": 0.6, "top_k": 20, "repeat_penalty": 1.05, "max_tokens": 2048,
+                });
+                self.send_openai(http, &format!("{}/chat/completions", server.url), &server.key, body).await
+            }
         }
     }
 
@@ -114,13 +143,17 @@ impl Llm {
         for (k, v) in extra.as_object().into_iter().flatten() {
             body[k] = v.clone();
         }
+        self.send_openai(http, url, key, body).await
+    }
+
+    async fn send_openai(&self, http: &reqwest::Client, url: &str, key: &str, mut body: Value) -> Result<String, LlmError> {
         loop {
             let mut request = http.post(url).json(&body);
             if !key.is_empty() {
                 request = request.bearer_auth(key);
             }
             let response = request.send().await.map_err(|e| {
-                retry(if e.is_timeout() { format!("{} took too long to answer.", self.name) } else { format!("{} could not be reached. Check your internet connection.", self.name) })
+                retry(if e.is_timeout() { format!("{} took too long to answer.", self.name) } else if self.plain() { "The translation model stopped. This computer may not have enough free memory.".into() } else { format!("{} could not be reached. Check your internet connection.", self.name) })
             })?;
             let status = response.status().as_u16();
             let text = response.text().await.map_err(|_| retry(format!("The connection to {} was lost.", self.name)))?;

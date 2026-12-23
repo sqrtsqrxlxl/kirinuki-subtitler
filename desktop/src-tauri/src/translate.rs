@@ -149,21 +149,78 @@ fn segment_question(words: &[Word], first: usize, last: usize) -> String {
     )
 }
 
-/// Plain grouping by pauses and punctuation, for when there is no usable answer.
+/// Plain grouping by pauses and punctuation, for when the words are not grouped by an answer.
 fn group_by_rules(words: &[Word], first: usize, last: usize) -> Vec<Group> {
-    let mut out = Vec::new();
+    const MOST: usize = 28;
+    let len = |a: usize, b: usize| words[a..=b].iter().map(|w| w.text.trim().chars().count()).sum::<usize>();
+    let ends = |i: usize, marks: &[char]| words[i].text.trim_end().ends_with(marks);
+    let mut spans: Vec<(usize, usize)> = Vec::new();
     let mut start = first;
-    let mut chars = 0;
-    for i in first..=last {
-        let text = words[i].text.trim();
-        chars += text.chars().count();
-        if i == last || chars >= 24 || gap_after(words, i) > 0.6 || text.ends_with(['。', '！', '？', '!', '?']) {
-            out.push(Group { first_word: start, last_word: i, translation: String::new() });
-            start = i + 1;
-            chars = 0;
+    for end in first..=last {
+        if end < last && gap_after(words, end) <= 0.6 && !ends(end, &['。', '！', '？', '!', '?']) {
+            continue;
+        }
+        // A sentence too long for one line is cut into even parts, near a comma or particle if possible.
+        while len(start, end) > MOST && start < end {
+            let even = len(start, end) as f64 / len(start, end).div_ceil(MOST) as f64;
+            let awkward = |k: usize| {
+                let place = if ends(k, &['、', ',']) { 0.0 } else if ends(k, &['は', 'が', 'を', 'に', 'で', 'て', 'ど', 'ら', 'も']) { 4.0 } else { 9.0 };
+                place + (len(start, k) as f64 - even).abs()
+            };
+            let cut = (start..end).min_by(|&a, &b| awkward(a).total_cmp(&awkward(b))).unwrap();
+            spans.push((start, cut));
+            start = cut + 1;
+        }
+        spans.push((start, end));
+        start = end + 1;
+    }
+    // "はい。" on its own flashes by, so it joins what is said right after it.
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in spans {
+        match out.last_mut() {
+            Some(prev) if len(prev.0, prev.1) <= 5 && gap_after(words, prev.1) < 0.3 && len(prev.0, b) <= MOST => prev.1 = b,
+            _ => out.push((a, b)),
         }
     }
-    out
+    out.into_iter().map(|(a, b)| Group { first_word: a, last_word: b, translation: String::new() }).collect()
+}
+
+/// Translate with a model that takes text and gives text back, one subtitle per line.
+/// Lines it could not do stay empty; the second value says why.
+async fn translate_plain(job: &Job, llm: &Llm, sources: &[&str]) -> Result<(Vec<String>, Option<String>)> {
+    const TOGETHER: usize = 12; // enough for context without losing count of the lines
+    let ask = |text: String| async move {
+        tokio::select! {
+            _ = job.cancel.cancelled() => bail!(CANCELLED),
+            a = llm.ask("", &text) => Ok(a),
+        }
+    };
+    let (mut out, mut problem) = (Vec::new(), None);
+    for group in sources.chunks(TOGETHER) {
+        job.report(out.len() as f64 / sources.len() as f64, "Translating");
+        let flat: Vec<String> = group.iter().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+        if let Ok(answer) = ask(flat.join("\n")).await? {
+            let got: Vec<String> = answer.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            if got.len() == flat.len() {
+                out.extend(got);
+                continue;
+            }
+            log::write(format!("{} lines came back for {}, asking one by one", got.len(), flat.len()));
+        }
+        for line in flat {
+            job.report(out.len() as f64 / sources.len() as f64, "Translating");
+            out.push(match ask(line).await? {
+                Ok(answer) => answer.split_whitespace().collect::<Vec<_>>().join(" "),
+                Err(e) => {
+                    log::write(format!("translation request failed: {e}"));
+                    problem = Some(e.message);
+                    String::new()
+                }
+            });
+        }
+    }
+    job.report(1.0, "Translating");
+    Ok((out, problem))
 }
 
 fn to_lines(words: &[Word], groups: &[Group]) -> Vec<Line> {
@@ -224,6 +281,13 @@ pub struct Outcome {
 }
 
 pub async fn make_lines(job: &Job, llm: &Llm, words: &[Word], ranges: &[Range]) -> Result<Outcome> {
+    if llm.plain() {
+        let mut lines = lines_without_translation(words, ranges);
+        let sources: Vec<&str> = lines.iter().map(|l| l.source.as_str()).collect();
+        let (texts, problem) = translate_plain(job, llm, &sources).await?;
+        lines.iter_mut().zip(texts).for_each(|(l, t)| l.target = t);
+        return Ok(Outcome { lines, problem });
+    }
     let parts = chunks(words);
     let (finished, total) = (AtomicUsize::new(0), parts.len());
     job.report(0.0, "Translating");
@@ -264,14 +328,22 @@ pub async fn translate_lines(job: &Job, llm: &Llm, lines: &[Line], wanted: &[Str
     if mark.is_empty() {
         bail!("There is no original text to translate.");
     }
+    if llm.plain() {
+        let sources: Vec<&str> = mark.iter().map(|&i| lines[i].source.as_str()).collect();
+        let (texts, problem) = translate_plain(job, llm, &sources).await?;
+        let done: HashMap<_, _> = mark.iter().zip(texts).filter(|(_, t)| !t.is_empty()).map(|(&i, t)| (lines[i].id.clone(), t)).collect();
+        return match problem {
+            Some(why) if done.is_empty() => bail!(why),
+            _ => Ok(done),
+        };
+    }
     let mut out = HashMap::new();
     let groups: Vec<&[usize]> = mark.chunks(40).collect();
     for (g, group) in groups.iter().enumerate() {
         job.report(g as f64 / groups.len() as f64, "Translating");
         let (from, to) = (group[0].saturating_sub(5), (group[group.len() - 1] + 6).min(lines.len()));
         let mut listed = String::new();
-        for i in from..to {
-            let l = &lines[i];
+        for (i, l) in lines.iter().enumerate().take(to).skip(from) {
             if group.contains(&i) {
                 listed += &format!("{i} [translate]: {}\n", l.source);
             } else if i + 5 >= group[0] && group.iter().any(|&m| m.abs_diff(i) <= 5) {
@@ -342,6 +414,20 @@ mod tests {
         assert_eq!(c.last().unwrap().1, 699);
         assert!(c.windows(2).all(|w| w[1].0 == w[0].1 + 1));
         assert!(chunks(&[]).is_empty());
+    }
+
+    #[test]
+    fn rules_break_at_sentences_and_natural_places() {
+        let said = |texts: &[&str]| -> Vec<String> {
+            let words: Vec<Word> = texts.iter().enumerate().map(|(i, t)| word(i as f64 * 0.2, i as f64 * 0.2 + 0.2, t)).collect();
+            let groups = group_by_rules(&words, 0, words.len() - 1);
+            assert!(check_groups(&groups.iter().map(|g| group(g.first_word, g.last_word, "x")).collect::<Vec<_>>(), 0, words.len() - 1).is_ok());
+            groups.iter().map(|g| texts[g.first_word..=g.last_word].concat()).collect()
+        };
+        assert_eq!(said(&["はい。", "見て", "ください。", "すごいですね。"]), ["はい。見てください。", "すごいですね。"]);
+        assert_eq!(said(&["ああああああああああ", "いいいいいい、", "うううう", "ええええええええええ", "お。"]), ["ああああああああああいいいいいい、", "ううううええええええええええお。"]);
+        assert_eq!(said(&["あ"; 60]).iter().map(|s| s.chars().count()).collect::<Vec<_>>(), [20, 20, 20]);
+        assert_eq!(said(&["あ".repeat(40).as_str(), "い"]).len(), 2);
     }
 
     #[test]

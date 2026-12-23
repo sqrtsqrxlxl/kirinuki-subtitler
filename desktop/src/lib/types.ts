@@ -44,7 +44,7 @@ export interface ProjectSummary {
   videoMissing: boolean;
 }
 
-export type Provider = "deepseek" | "openai" | "anthropic" | "custom";
+export type Provider = "deepseek" | "openai" | "anthropic" | "custom" | "local";
 export interface CustomService { baseUrl: string; model: string; anthropic: boolean }
 export interface Settings {
   provider: Provider;
@@ -52,6 +52,7 @@ export interface Settings {
   custom: CustomService;
   exportDir: string;
   speechReady: boolean;
+  localReady: boolean;
   mediaUrl: string;
   version: string;
 }

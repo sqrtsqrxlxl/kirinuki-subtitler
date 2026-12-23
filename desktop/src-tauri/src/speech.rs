@@ -4,104 +4,33 @@
 //! `Vec<Word>`. The work is done by the CrispASR program as a separate process, so
 //! a crash in it (or in a graphics driver) can't take the app down.
 
-use crate::{ffmpeg::{command, tool}, job::{Job, CANCELLED}, log, model::{Range, Word}, peaks, store::{read_json, write_json}};
+use crate::{download::Download, ffmpeg::{command, tool}, job::{Job, CANCELLED}, log, model::{Range, Word}, peaks, store::{read_json, write_json}};
 use anyhow::{bail, Context, Result};
-use futures_util::StreamExt;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use std::{fs, io::{Read, Seek, SeekFrom, Write}, path::Path, time::Duration};
+use std::{fs, io::{Read, Seek, SeekFrom}, path::Path};
 use tokio::io::AsyncReadExt;
 
 pub struct Model {
     /// Part of the cache key: change it whenever the output could change.
     pub id: &'static str,
     backend: &'static str,
-    file: &'static str,
-    url: &'static str,
-    sha256: &'static str,
+    pub download: Download,
 }
 
 pub const MODEL: Model = Model {
     id: "haas-ja-v1.5-q8",
     backend: "haas",
-    file: "haas-ja-v1.5-q8_0.gguf",
-    url: "https://huggingface.co/cstr/Haas-ja-v1.5-GGUF/resolve/main/haas-ja-v1.5-q8_0.gguf",
-    sha256: "f28ef2fb29850a0b9994e7dbfecf180b45a44227f48b065db04d9a5669bb1c55",
+    download: Download {
+        what: "speech model",
+        file: "haas-ja-v1.5-q8_0.gguf",
+        url: "https://huggingface.co/cstr/Haas-ja-v1.5-GGUF/resolve/main/haas-ja-v1.5-q8_0.gguf",
+        sha256: "f28ef2fb29850a0b9994e7dbfecf180b45a44227f48b065db04d9a5669bb1c55",
+    },
 };
 
 /// Longest stretch handed to the speech program at once. Keeps progress moving and memory flat on
 /// long streams, and means a cancelled job keeps what it already finished.
 const PIECE_SECONDS: f64 = 120.0;
-
-pub fn model_ready(root: &Path) -> bool {
-    root.join("models").join(MODEL.file).is_file()
-}
-
-/// Download the speech model if it isn't here yet. Picks up where it left off.
-async fn ensure_model(job: &Job, root: &Path) -> Result<()> {
-    if model_ready(root) {
-        return Ok(());
-    }
-    let dir = root.join("models");
-    fs::create_dir_all(&dir)?;
-    let part = dir.join(format!("{}.part", MODEL.file));
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(60))
-        .build()?;
-    const WHY: &str = "The speech model could not be downloaded. Check your internet connection and try again; it will continue where it stopped.";
-    job.report(0.0, "Downloading the speech model (first time only)");
-    let have = fs::metadata(&part).map_or(0, |m| m.len());
-    let mut request = client.get(MODEL.url);
-    if have > 0 {
-        request = request.header("Range", format!("bytes={have}-"));
-    }
-    let response = request.send().await.context(WHY)?;
-    if response.status() == 416 {
-        fs::remove_file(&part)?; // longer than the real file: start over next time
-        bail!(WHY);
-    }
-    let response = response.error_for_status().context(WHY)?;
-    let resumed = response.status() == 206;
-    let mut done = if resumed { have } else { 0 };
-    let total = done + response.content_length().unwrap_or(0);
-    let mut file = fs::OpenOptions::new().create(true).write(true).append(resumed).truncate(!resumed).open(&part)?;
-    let mut body = response.bytes_stream();
-    loop {
-        let chunk = tokio::select! {
-            _ = job.cancel.cancelled() => bail!(CANCELLED),
-            c = body.next() => c,
-        };
-        let Some(chunk) = chunk else { break };
-        let chunk = chunk.context(WHY)?;
-        file.write_all(&chunk).context("The speech model could not be saved. Is the disk full?")?;
-        done += chunk.len() as u64;
-        if total > 0 {
-            let mb = |b: u64| b / 1_000_000;
-            job.report(done as f64 / total as f64, &format!("Downloading the speech model (first time only), {} of {} MB", mb(done), mb(total)));
-        }
-    }
-    file.sync_all()?;
-    drop(file);
-    if done < total {
-        bail!(WHY);
-    }
-    let check = part.clone();
-    let good = tokio::task::spawn_blocking(move || verify(&check)).await??;
-    if !good {
-        fs::remove_file(&part)?;
-        bail!("The downloaded speech model was damaged. Please try again.");
-    }
-    fs::rename(&part, dir.join(MODEL.file))?;
-    Ok(())
-}
-
-fn verify(path: &Path) -> Result<bool> {
-    let mut f = fs::File::open(path)?;
-    let mut hash = Sha256::new();
-    std::io::copy(&mut f, &mut hash)?;
-    Ok(format!("{:x}", hash.finalize()) == MODEL.sha256)
-}
 
 /// Cut a range into pieces of at most `max` seconds, at the quietest moment near each cut.
 fn pieces(range: Range, max: f64, loudness: &[u8]) -> Vec<Range> {
@@ -167,11 +96,10 @@ fn parse_words(json: &Value, offset: f64) -> Vec<Word> {
     out
 }
 
-/// Run the speech program on one WAV file. Paths are relative to `root`, because
-/// the program may not cope with a Windows user name that isn't plain English.
+/// Run the speech program on one WAV file. Paths are relative to `root`.
 async fn run_engine(job: &Job, root: &Path, wav: &str, out: &str, cpu_only: bool) -> Result<()> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().div_ceil(2).clamp(2, 12));
-    let model = format!("models/{}", MODEL.file);
+    let model = MODEL.download.relative_path();
     // The installer carries a second copy that needs no graphics driver at all.
     let plain = tool("cpu/crispasr");
     let mut cmd = command(if cpu_only && plain.is_file() { plain } else { tool("crispasr") });
@@ -216,8 +144,8 @@ async fn run_engine(job: &Job, root: &Path, wav: &str, out: &str, cpu_only: bool
 /// Transcribe `ranges` of a project's audio. Finished pieces are kept on disk, so
 /// asking again for the same part costs nothing.
 pub async fn transcribe(job: &Job, root: &Path, project: &str, ranges: &[Range]) -> Result<Vec<Word>> {
-    let downloading = !model_ready(root);
-    ensure_model(&job.part(0.0, 0.5), root).await?;
+    let downloading = !MODEL.download.ready(root);
+    MODEL.download.ensure(&job.part(0.0, 0.5), root).await?;
     let job = job.part(if downloading { 0.5 } else { 0.0 }, 1.0);
 
     let dir = root.join("projects").join(project);

@@ -9,6 +9,11 @@ export type JobKind = "prepare" | "subtitles" | "translate" | "export";
 class AppState {
   settings = $state.raw<Settings | null>(null);
   settingsOpen = $state(false);
+  /** Whether the chosen way of translating has what it needs. */
+  canTranslate = $derived.by(() => {
+    const s = this.settings;
+    return !!s && (s.provider === "custom" || s.provider === "local" || !!s.hasKey[s.provider]);
+  });
   notice = $state.raw<{ text: string; bad: boolean } | null>(null);
   job = $state<{ id: string; kind: JobKind; fraction: number; message: string; cancelling: boolean } | null>(null);
 

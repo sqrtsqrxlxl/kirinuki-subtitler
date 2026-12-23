@@ -198,7 +198,7 @@ export class Session {
   }
 
   async makeSubtitles(ranges: readonly Range[]) {
-    if (!app.settings?.hasKey[app.settings.provider] && app.settings?.provider !== "custom") {
+    if (!app.canTranslate) {
       app.settingsOpen = true;
       return;
     }

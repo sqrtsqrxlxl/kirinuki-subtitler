@@ -239,6 +239,29 @@ try {
   await sleep(200);
   await shot("8-settings");
   assert.ok(existsSync(join(data, "log.txt")));
+
+  // Once more with the model on this computer, when it is there to test with.
+  if (existsSync(join(data, "models/Hy-MT3-7B-Q4_K_M.gguf"))) {
+    await click("//label[contains(.,'This computer')]");
+    await sleep(300);
+    await shot("9-local-settings");
+    await button("Save");
+    await until("saved", () => bodyHas("Saved."));
+    await button("Close");
+    llm.close();
+    await click("//button[normalize-space(.)='1 Clips']");
+    await button("Whole video");
+    const at = await js("const r=document.querySelector('canvas').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width}");
+    await drag(at.x + (72 / dur) * at.w, at.y + 32, at.x + (100 / dur) * at.w, at.y + 32);
+    await button("Make subtitles for 1 clip");
+    await until("local subtitles", () => bodyHas("Made "), 200);
+    const made = (await saved(id)).lines.filter((l) => l.start > 70);
+    for (const l of made) console.log("->", l.source, l.target);
+    assert.ok(made.length > 2 && made.every((l) => l.target && !l.target.includes("译文")));
+    await sleep(500);
+    await shot("10-local");
+    pass("subtitles can be made without any service");
+  }
 } catch (e) {
   failed = true;
   console.error(e);

@@ -1,9 +1,11 @@
 //! The desktop app: what the window can ask the Rust side to do.
 
+pub mod download;
 pub mod export;
 pub mod ffmpeg;
 pub mod job;
 pub mod llm;
+pub mod local;
 mod log;
 pub mod model;
 pub mod peaks;
@@ -131,21 +133,33 @@ struct Generated {
 async fn make_subtitles(app: AppHandle, state: State<'_, App>, job: String, id: String, ranges: Vec<Range>) -> Answer<Generated> {
     let store = state.store.clone();
     with_job(&app, &state, &job, |job| async move {
-        // Find out about a bad key now, not after minutes of transcribing.
-        job.report(0.0, "Checking the translation service");
-        let llm = Llm::new(&store.settings())?;
-        tokio::select! {
-            _ = job.cancel.cancelled() => anyhow::bail!(job::CANCELLED),
-            r = llm.test() => match r {
-                Err(e) if e.fatal => return Err(e.into()),
-                _ => {}
+        let settings = store.settings();
+        let mut start = 0.0;
+        if settings.provider == Provider::Local {
+            if !local::MODEL.ready(store.root()) {
+                start = 0.5;
+                local::MODEL.ensure(&job.part(0.0, start), store.root()).await?;
+            }
+        } else {
+            // Find out about a bad key now, not after minutes of transcribing.
+            job.report(0.0, "Checking the translation service");
+            let llm = Llm::new(&settings)?;
+            tokio::select! {
+                _ = job.cancel.cancelled() => anyhow::bail!(job::CANCELLED),
+                r = llm.test() => match r {
+                    Err(e) if e.fatal => return Err(e.into()),
+                    _ => {}
+                }
             }
         }
+        let job = job.part(start, 1.0);
         let ranges = merge_ranges(ranges);
         let words = speech::transcribe(&job.part(0.0, 0.6), store.root(), &id, &ranges).await?;
         if words.is_empty() {
             anyhow::bail!("No speech was found in this part of the video.");
         }
+        // Opened only now: a local model must not compete with the speech model for memory.
+        let llm = Llm::open(&settings, &job.part(0.6, 0.6), store.root()).await?;
         let made = translate::make_lines(&job.part(0.6, 1.0), &llm, &words, &ranges).await?;
         Ok(Generated { ranges, lines: made.lines, problem: made.problem })
     })
@@ -156,8 +170,11 @@ async fn make_subtitles(app: AppHandle, state: State<'_, App>, job: String, id: 
 async fn translate_lines(app: AppHandle, state: State<'_, App>, job: String, lines: Vec<Line>, wanted: Vec<String>) -> Answer<HashMap<String, String>> {
     let store = state.store.clone();
     with_job(&app, &state, &job, |job| async move {
-        let llm = Llm::new(&store.settings())?;
-        translate::translate_lines(&job, &llm, &lines, &wanted).await
+        let settings = store.settings();
+        let downloading = settings.provider == Provider::Local && !local::MODEL.ready(store.root());
+        let split = if downloading { 0.7 } else { 0.0 };
+        let llm = Llm::open(&settings, &job.part(0.0, split), store.root()).await?;
+        translate::translate_lines(&job.part(split, 1.0), &llm, &lines, &wanted).await
     })
     .await
 }
@@ -195,6 +212,7 @@ struct SettingsView {
     custom: CustomService,
     export_dir: String,
     speech_ready: bool,
+    local_ready: bool,
     media_url: String,
     version: String,
 }
@@ -207,7 +225,8 @@ fn get_settings(app: AppHandle, state: State<App>) -> SettingsView {
         provider: s.provider,
         custom: s.custom,
         export_dir: s.export_dir,
-        speech_ready: speech::model_ready(state.store.root()),
+        speech_ready: speech::MODEL.download.ready(state.store.root()),
+        local_ready: local::MODEL.ready(state.store.root()),
         media_url: state.media_url.clone(),
         version: app.package_info().version.to_string(),
     }
@@ -230,6 +249,9 @@ fn save_translation(state: State<App>, provider: Provider, key: Option<String>, 
 
 #[tauri::command]
 async fn test_translation(state: State<'_, App>) -> Answer<()> {
+    if state.store.settings().provider == Provider::Local {
+        return Ok(()); // nothing to get wrong; the first real use starts it
+    }
     let llm = Llm::new(&state.store.settings()).map_err(|e| e.message)?;
     llm.test().await.map_err(|e| e.message)
 }

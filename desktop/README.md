@@ -17,6 +17,9 @@ Translation needs an API key: DeepSeek, OpenAI, Claude, or any other service tha
 speaks the OpenAI or Anthropic format, including one running on your own PC such as
 LM Studio. Enter it under Settings.
 
+Or choose "This computer" there: a free translation model, [Hy-MT3 7B](https://huggingface.co/tencent/Hy-MT3-7B-GGUF)
+(5.1 GB, downloaded on first use), best with an 8 GB graphics card.
+
 ## How it is put together
 
 | Part | Where | Notes |
@@ -27,8 +30,10 @@ LM Studio. Enter it under Settings.
 | Video | `ffmpeg.rs`, `export.rs` | uses the graphics card's encoder when it works |
 | Speech | `speech.rs` | the model is the one constant `MODEL`; runs [CrispASR](https://github.com/CrispStrobe/CrispASR) as a separate program |
 | Translation | `llm.rs`, `translate.rs` | `llm.rs` picks the service and model; line times always come from the speech model |
+| Translation on this computer | `local.rs` | runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server only while translating; this model can't group words into lines, so rules in `translate.rs` do |
+| Model downloads | `download.rs` | fixed address and checksum, continues after an interruption |
 
-Projects, settings (including the API key, as plain text), the speech model and
+Projects, settings (including the API key, as plain text), the models and
 `log.txt` live in `%LOCALAPPDATA%\io.github.sqrtsqrxlxl.subtitler`.
 
 ## Work on it
@@ -37,16 +42,17 @@ Needs Node, Rust, and on Windows the Visual Studio C++ build tools.
 
 ```
 npm install
-./scripts/fetch-tools.ps1     # Windows: ffmpeg and crispasr into src-tauri/bin
+./scripts/fetch-tools.ps1     # Windows: ffmpeg, crispasr and llama.cpp into src-tauri/bin
 npm run tauri dev
 ```
 
-On Linux, put `ffmpeg`, `ffprobe` and `crispasr` on PATH instead.
+On Linux, put `ffmpeg`, `ffprobe` and `crispasr` on PATH instead, and `llama-server` for local translation.
 
 ```
 npm test                                  # editing, undo and saving logic
 cd src-tauri && cargo test --lib          # Rust units
 cargo test --test pipeline -- --ignored   # real video, speech and export
+cargo test --test local -- --ignored      # real local translation, downloads 5.1 GB
 ```
 
 `e2e/workflow.mjs` clicks through the whole workflow in the real window (Linux).

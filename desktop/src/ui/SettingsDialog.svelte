@@ -5,7 +5,7 @@
   import { app } from "../lib/app.svelte";
   import type { Provider } from "../lib/types";
 
-  const services: [Provider, string][] = [["deepseek", "DeepSeek"], ["openai", "OpenAI"], ["anthropic", "Claude (Anthropic)"], ["custom", "Other"]];
+  const services: [Provider, string][] = [["deepseek", "DeepSeek"], ["openai", "OpenAI"], ["anthropic", "Claude (Anthropic)"], ["custom", "Other"], ["local", "This computer"]];
   const saved = app.settings!;
   let provider = $state<Provider>(saved.provider);
   let key = $state("");
@@ -34,7 +34,7 @@
       key = "";
       await app.reloadSettings();
       await api.testTranslation();
-      result = { ok: true, text: "It works. You can make subtitles now." };
+      result = { ok: true, text: provider === "local" ? "Saved. You can make subtitles now." : "It works. You can make subtitles now." };
     } catch (err) {
       result = { ok: false, text: String(err) };
     }
@@ -55,7 +55,7 @@
       <button type="button" class="btn bare" onclick={() => dialog.close()}>Close</button>
     </header>
 
-    <p class="quiet">Translation needs a key from one of these services. They charge your account for what you use.</p>
+    <p class="quiet">Translate with a key from an online service, which charges your account for what you use, or with a free model on this computer.</p>
     <fieldset>
       <legend class="eyebrow">Translate with</legend>
       {#each services as [id, name] (id)}
@@ -72,14 +72,21 @@
         <label class="check"><input type="radio" bind:group={custom.anthropic} value={true} />Anthropic</label>
       </fieldset>
     {/if}
-    <label class="stack">
-      <span class="eyebrow">API key{provider === "custom" ? " (if it needs one)" : ""}</span>
-      <input class="field mono" type="password" autocomplete="off" bind:value={key} oninput={pasted} placeholder={hasKey ? "A key is saved. Type to replace it." : "Paste your key"} />
-      <span class="quiet">Kept only on this computer, in the app's settings file.</span>
-    </label>
+    {#if provider === "local"}
+      <p class="quiet">
+        Nothing to pay and no key needed. It works best with a graphics card that has 8 GB of memory; without one it is slow.
+        {#if !app.settings!.localReady}The model (5.1 GB) downloads the first time you make subtitles.{/if}
+      </p>
+    {:else}
+      <label class="stack">
+        <span class="eyebrow">API key{provider === "custom" ? " (if it needs one)" : ""}</span>
+        <input class="field mono" type="password" autocomplete="off" bind:value={key} oninput={pasted} placeholder={hasKey ? "A key is saved. Type to replace it." : "Paste your key"} />
+        <span class="quiet">Kept only on this computer, in the app's settings file.</span>
+      </label>
+    {/if}
 
     <div class="row">
-      <button class="btn primary" disabled={busy || (!hasKey && !key.trim() && provider !== "custom")}>{busy ? "Checking" : "Save and check"}</button>
+      <button class="btn primary" disabled={busy || (!hasKey && !key.trim() && provider !== "custom" && provider !== "local")}>{busy ? "Checking" : provider === "local" ? "Save" : "Save and check"}</button>
       {#if result}<span class={["result", { ok: result.ok }]} role="status">{result.text}</span>{/if}
     </div>
 

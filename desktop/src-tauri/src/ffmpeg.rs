@@ -16,7 +16,9 @@ pub fn set_bundled_dir(dir: PathBuf) {
 /// Path of a helper program: the copy shipped with the app, else whatever is on PATH.
 pub fn tool(name: &str) -> PathBuf {
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    BUNDLED.get().map(|d| d.join(&file)).filter(|p| p.is_file()).unwrap_or_else(|| file.into())
+    BUNDLED.get().map(|d| d.join(&file)).filter(|p| p.is_file()).unwrap_or_else(|| {
+        PathBuf::from(&file).file_name().map(PathBuf::from).unwrap_or_default()
+    })
 }
 
 /// A child process that shows no console window and dies with its handle.
