@@ -24,7 +24,8 @@ Or choose "This computer" there: a free translation model, [Hy-MT3 7B](https://h
 
 Double-click `Start Subtitler.bat` in the top folder. The first time it downloads the
 helper programs and builds the app; after that it just starts it. After changing the
-code, run `npx tauri build --no-bundle` in this folder.
+code, run `scripts\build.ps1`. It brings its own Node and Rust versions and leaves the
+PC's defaults alone, but needs rustup and the Visual Studio C++ build tools.
 
 ## How it is put together
 

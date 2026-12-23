@@ -33,6 +33,12 @@ jobs:
         env:
           SUBTITLER_BIN: ${{ github.workspace }}\desktop\src-tauri\bin
         run: cargo test --test pipeline --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture
+      - name: Build the way a PC does, from an empty start
+        shell: powershell
+        run: |
+          Remove-Item src-tauri/bin, node_modules -Recurse -Force
+          ./scripts/build.ps1
+          if (-not (Test-Path src-tauri/target/release/bin/llama/llama-server.exe)) { throw "helper programs are not beside the app" }
       - name: Build the installer
         run: npx tauri build
       - uses: actions/upload-artifact@v7

@@ -9,7 +9,7 @@ New-Item $bin, "$bin/cpu", "$bin/llama", "$bin/licenses", $work -ItemType Direct
 
 function Get-Zip($name, $url, $sha256) {
   $zip = Join-Path $work "$name.zip"
-  Invoke-WebRequest $url -OutFile $zip
+  Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
   $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
   if ($actual -ne $sha256) { throw "$name has the wrong checksum: $actual" }
   Expand-Archive $zip (Join-Path $work $name)
@@ -35,7 +35,7 @@ $llama = Get-Zip "llama" "https://github.com/ggml-org/llama.cpp/releases/downloa
 $parts = "llama-server.exe", "llama-server-impl.dll", "llama-common.dll", "llama.dll", "mtmd.dll", "ggml.dll", "ggml-base.dll", "ggml-vulkan.dll", "ggml-cpu-*.dll", "libomp.dll"
 Copy-Item "$llama/*" "$bin/llama" -Include $parts
 Copy-Item "$llama/LICENSE-LLVM-OpenMP" "$bin/licenses/openmp.txt"
-Invoke-WebRequest "https://raw.githubusercontent.com/ggml-org/llama.cpp/b13636/LICENSE" -OutFile "$bin/licenses/llama.cpp.txt"
+Invoke-WebRequest "https://raw.githubusercontent.com/ggml-org/llama.cpp/b13636/LICENSE" -OutFile "$bin/licenses/llama.cpp.txt" -UseBasicParsing
 
 # These programs need Microsoft's C++ runtime, which not every PC has.
 foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll") {
