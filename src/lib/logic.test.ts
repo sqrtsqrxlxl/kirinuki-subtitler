@@ -3,19 +3,26 @@ import * as edit from "./edit";
 import { History } from "./history";
 import { chain, place, type Box } from "./layout";
 import { Saver, type SaveState } from "./saver";
-import { formatTime, parseTime } from "./time";
+import { formatFrames, formatTime, parseFrames } from "./time";
 import type { Doc, Line } from "./types";
 
 const line = (id: string, start: number, end: number, target = "", source = ""): Line => ({ id, start, end, target, source });
 const doc = (...lines: Line[]): Doc => ({ clips: [], lines, style: { size: 72, margin: 48, outlineColor: "#000000" } as Doc["style"], speakers: [] });
 
-test("times read back as written", () => {
-  expect(formatTime(75.5)).toBe("01:15.50");
-  expect(formatTime(59.999)).toBe("01:00.00");
-  expect(formatTime(3725, 0)).toBe("1:02:05");
-  expect(parseTime("1:02:05.25")).toBe(3725.25);
-  expect(parseTime("01:15,5")).toBe(75.5);
-  for (const bad of ["", "abc", "1:2:3:4", "-5", "1:"]) expect(parseTime(bad)).toBeNull();
+test("times count whole frames and read back as written", () => {
+  expect(formatTime(3725)).toBe("1:02:05");
+  expect(formatFrames(75.5, 30)).toBe("00:01:15:15");
+  expect(parseFrames("1:15:15", 30)).toBe(75.5);
+  expect(parseFrames("1:15.5", 30)).toBe(75.5);
+  expect(parseFrames("3", 30)).toBe(3);
+  for (const bad of ["", "abc", "1:2:3:4:5", "-5", "1:", "1:15:30"]) expect(parseFrames(bad, 30)).toBeNull();
+  for (const fps of [24000 / 1001, 25, 30000 / 1001, 60]) {
+    for (const n of [0, 1, 23, 24, 100, 86_313, 172_627]) {
+      const shown = formatFrames(n / fps, fps);
+      expect(Math.round(parseFrames(shown, fps)! * fps), `${shown} at ${fps}`).toBe(n);
+      expect(Number(shown.slice(-2))).toBeLessThan(Math.ceil(fps));
+    }
+  }
 });
 
 test("splitting cuts text at the caret and never loses any", () => {
@@ -119,9 +126,11 @@ test("lines of different speakers may overlap when merging and adding", () => {
 
 test("overlapping subtitles stack, and one that moved up stays up", () => {
   const [a, b, c] = [line("a", 0, 2), line("b", 1, 4), line("c", 3, 5)];
-  const box = (l: Line, more: Partial<Box> = {}): Box => ({ line: l, width: 100, height: 80, top: false, margin: 50, free: false, ...more });
+  const box = (l: Line, more: Partial<Box> = {}): Box => ({ line: l, left: 0, width: 100, height: 80, top: false, margin: 50, free: false, ...more });
   // At 3.5 s only b and c show, but b still sits where a pushed it.
   expect(chain([a, b, c], [b, c])).toEqual([a, b, c]);
   expect([...place([box(a), box(b), box(c)], 1000)]).toEqual([["a", 870], ["b", 790], ["c", 870]]);
   expect([...place([box(a, { top: true }), box(b, { top: true }), box(c, { free: true })], 1000)]).toEqual([["a", 50], ["b", 130]]);
+  // Side by side there is room for both.
+  expect(place([box(a), box(b, { left: 200 })], 1000).get("b")).toBe(870);
 });

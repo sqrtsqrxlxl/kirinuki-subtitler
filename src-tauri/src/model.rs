@@ -10,6 +10,8 @@ pub struct Clip {
     pub end: f64,
     #[serde(default)]
     pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -29,7 +31,30 @@ pub struct Line {
     pub pos: Option<Pos>,
 }
 
-/// The middle of the text, as shares of the picture's width and height.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+fn weight<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Weight {
+        Bold(bool),
+        Number(u16),
+    }
+    Ok(match Weight::deserialize(d)? {
+        Weight::Bold(bold) => if bold { 700 } else { 400 },
+        Weight::Number(n) => n,
+    })
+}
+
+/// Where the text is held: halfway its height, and at its left edge, middle or right edge
+/// depending on the alignment. As shares of the picture's width and height.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Pos {
     pub x: f64,
@@ -42,7 +67,10 @@ pub struct Style {
     pub font: String,
     /// Sizes are in units where the short side of the video is 1080.
     pub size: f64,
-    pub bold: bool,
+    /// 100 to 900; 400 is regular and 700 bold. Before 0.6 this was `bold`, yes or no.
+    #[serde(alias = "bold", deserialize_with = "weight")]
+    pub weight: u16,
+    pub align: Align,
     pub color: String,
     pub outline_color: String,
     pub outline_width: f64,
@@ -60,7 +88,8 @@ impl Default for Style {
         Style {
             font: "Microsoft YaHei".into(),
             size: 72.0,
-            bold: true,
+            weight: 700,
+            align: Align::Center,
             color: "#FFFFFF".into(),
             outline_color: "#000000".into(),
             outline_width: 4.0,

@@ -2,7 +2,7 @@
   import { MIN_CLIP, MIN_LINE, speakerIndex, speakerName, updateClip, updateLine } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
   import { SAMPLE_RATE, Sound, ramp } from "../lib/sound";
-  import { formatTime } from "../lib/time";
+  import { formatFrames, formatTime, frameAt, frameInSecond } from "../lib/time";
 
   let { session }: { session: Session } = $props();
 
@@ -11,18 +11,22 @@
   const CLIPS_Y = RULER, SOUND_Y = CLIPS_Y + CLIPS;
   type Look = "both" | "wave" | "spectrogram";
   let look = $state<Look>((localStorage.soundLook as Look) || "both");
-  const waveH = $derived({ both: 52, wave: 104, spectrogram: 0 }[look]);
-  const spectrumH = $derived({ both: 84, wave: 0, spectrogram: 112 }[look]);
-  const SPECTRUM_Y = $derived(SOUND_Y + waveH);
-  const TRACKS_Y = $derived(SPECTRUM_Y + spectrumH);
-
   // Lines without a speaker have a track on top, for as long as there are any.
-  const tracks = $derived.by(() => {
+  const speakerTracks = $derived.by(() => {
     const { speakers, lines } = session.doc;
     const nobody = !speakers.length || lines.some((l) => speakerIndex(session.doc, l) < 0);
     return [...(nobody ? [-1] : []), ...speakers.keys()];
   });
-  const trackH = $derived(tracks.length === 1 ? 44 : tracks.length < 5 ? 30 : 22);
+  // Cutting clips is about the sound alone, so there it takes over the room of the tracks.
+  const cutting = $derived(session.tab === "clips");
+  const tracks = $derived(cutting ? [] : speakerTracks);
+  const trackH = $derived(speakerTracks.length === 1 ? 44 : speakerTracks.length < 5 ? 30 : 22);
+  const extra = $derived(cutting ? speakerTracks.length * trackH : 0);
+  const waveH = $derived({ both: 52 + Math.round(extra * 0.4), wave: 104 + extra, spectrogram: 0 }[look]);
+  const spectrumH = $derived({ both: 84 + extra - Math.round(extra * 0.4), wave: 0, spectrogram: 112 + extra }[look]);
+  const SPECTRUM_Y = $derived(SOUND_Y + waveH);
+  const TRACKS_Y = $derived(SPECTRUM_Y + spectrumH);
+
   const HEIGHT = $derived(TRACKS_Y + tracks.length * trackH);
   const rowOf = $derived(new Map(session.doc.lines.map((l) => [l.id, tracks.indexOf(speakerIndex(session.doc, l))])));
 
@@ -37,7 +41,7 @@
   let arrived = $state(0); // bumped when a piece of sound does
 
   /** Far enough to see single frames, 60 pixels each. */
-  const maxZoom = $derived((session.media?.fps || 30) * 60);
+  const maxZoom = $derived(session.fps * 60);
 
   const fitZoom = $derived(width / Math.max(session.duration, 1));
   const view = $derived(width / (zoom || 1));
@@ -93,7 +97,7 @@
   const sound = $derived(palette && new Sound(session.id, ramp([0, 1, 2, 3].map((i) => palette![`sound-${i}` as "sound-0"])), () => arrived++));
 
   function rulerStep(): number {
-    return [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * zoom >= 80) ?? 7200;
+    return [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * zoom >= 80) ?? 7200;
   }
 
   function label(g: CanvasRenderingContext2D, text: string, left: number, right: number, y: number) {
@@ -153,7 +157,7 @@
     g.fillStyle = c.hair;
     for (let i = 0; i < tracks.length; i++) g.fillRect(0, TRACKS_Y + i * trackH - 0.5, width, 1);
     g.font = "13px " + colour("--grot");
-    for (const l of session.doc.lines) {
+    for (const l of cutting ? [] : session.doc.lines) {
       if (l.end < origin) continue;
       if (l.start > end) break;
       const row = rowOf.get(l.id)!;
@@ -186,23 +190,33 @@
 
     if (hovered && !landing) {
       const l = session.doc.lines.find((i) => i.id === hovered), clip = session.doc.clips.find((i) => i.id === hovered);
-      if (l) rim(g, l, TRACKS_Y + rowOf.get(l.id)! * trackH + 3, trackH - 6, c.ink);
+      if (l && !cutting) rim(g, l, TRACKS_Y + rowOf.get(l.id)! * trackH + 3, trackH - 6, c.ink);
       else if (clip) rim(g, clip, CLIPS_Y + 2, CLIPS - 4, c.ink);
     }
     if (landing) drawLanding(g, landing, c);
 
     // Ruler
     g.font = "11px " + colour("--mono");
-    const step = rulerStep();
-    for (let n = Math.floor(origin / step); n * step <= end; n++) {
-      const px = Math.round(x(n * step)) + 0.5;
+    const { fps } = session;
+    const mark = (t: number, text: string) => {
+      const px = Math.round(x(t)) + 0.5;
       g.fillStyle = c.hair;
       g.fillRect(px, 0, 1, RULER);
       g.fillStyle = c["ink-2"];
-      g.fillText(formatTime(n * step, step < 1 ? 2 : 0), px + 4, RULER / 2);
+      g.fillText(text, px + 4, RULER / 2);
+    };
+    // Up close, count frames within each second; further out, whole seconds.
+    const every = [1, 2, 5, 10, 15].find((n) => (n / fps) * zoom >= 100);
+    if (every && fps > every) {
+      for (let n = frameAt(origin, fps); n / fps <= end; n++) {
+        const f = frameInSecond(n / fps, fps);
+        if (f % every === 0 && (f === 0 || fps - f >= every * 0.9)) mark(n / fps, formatFrames(n / fps, fps));
+      }
+    } else {
+      const step = rulerStep();
+      for (let n = Math.floor(origin / step); n * step <= end; n++) mark(n * step, formatTime(n * step));
     }
     // A tick for every frame, once there is room.
-    const fps = session.media?.fps || 30;
     if (zoom / fps >= 6) {
       g.fillStyle = c["ink-2"];
       for (let n = Math.ceil(origin * fps); n / fps <= end; n++) g.fillRect(Math.round(x(n / fps)), RULER - 5, 1, 5);
@@ -296,11 +310,11 @@
   /** What is under the pointer: an edge wins over the middle, a selected item over its neighbours. */
   function hit(px: number, y: number): { kind: "line" | "clip"; id: string; edge: Edge } | null {
     if (y >= SOUND_Y && y < TRACKS_Y) {
-      // The selected line's edges can be pulled right on the sound.
-      const l = session.line;
+      // The edges of the selected line, or clip, can be pulled right on the sound.
+      const l = cutting ? session.doc.clips.find((c) => c.id === session.clipId) : session.line;
       if (!l) return null;
       const [a, b] = [Math.abs(px - x(l.start)), Math.abs(px - x(l.end))];
-      return Math.min(a, b) > GRAB - 1 ? null : { kind: "line", id: l.id, edge: a < b ? "start" : "end" };
+      return Math.min(a, b) > GRAB - 1 ? null : { kind: cutting ? "clip" : "line", id: l.id, edge: a < b ? "start" : "end" };
     }
     const kind = y >= TRACKS_Y ? "line" : y >= CLIPS_Y ? "clip" : null;
     if (!kind) return null;
@@ -331,13 +345,6 @@
     canvas.style.cursor = h ? (h.edge === "both" ? "grab" : "ew-resize") : hoverY >= CLIPS_Y && hoverY < SOUND_Y ? "crosshair" : "default";
   }
 
-  let seekTo: number | null = null;
-  function seekSoon(t: number) {
-    // One seek per frame is as fast as the picture can follow.
-    if (seekTo === null) requestAnimationFrame(() => { session.seek(seekTo!); seekTo = null; });
-    seekTo = t;
-  }
-
   function down(e: PointerEvent) {
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
@@ -352,20 +359,20 @@
       session.seal();
       drag = { ...h, grab: t, start: it.start, end: it.end, row: rowAt(e.offsetY) };
     } else if (e.offsetY >= CLIPS_Y && e.offsetY < SOUND_Y) {
-      drag = { kind: "new", from: t, to: t };
+      drag = { kind: "new", from: session.frameStart(t), to: session.frameStart(t) };
     } else {
       drag = { kind: "seek" };
-      session.seek(t);
+      session.seek(session.frameStart(t));
     }
   }
 
   function move(e: PointerEvent) {
     if (!drag) return cursor(e);
     const t = timeAt(e.offsetX);
-    if (drag.kind === "seek") return seekSoon(t);
+    if (drag.kind === "seek") return session.scrub(t);
     if (drag.kind === "new") {
-      drag.to = t;
-      session.time = t; // redraws, and shows where the clip will end
+      drag.to = session.frameStart(t);
+      session.time = drag.to; // redraws, and shows where the clip will end
       return;
     }
     const by = t - drag.grab;
@@ -377,14 +384,14 @@
     let stuck: number | null = null;
     if (drag.edge === "start") {
       stuck = snap(start + by, drag.id);
-      start = Math.min(Math.max(0, stuck ?? start + by), end - min);
+      start = Math.min(Math.max(0, stuck ?? nearestFrame(start + by)), end - min);
     } else if (drag.edge === "end") {
       stuck = snap(end + by, drag.id);
-      end = Math.max(Math.min(session.duration, stuck ?? end + by), start + min);
+      end = Math.max(Math.min(session.duration, stuck ?? nearestFrame(end + by)), start + min);
     } else {
       const [a, b] = [snap(start + by, drag.id), snap(end + by, drag.id)];
       stuck = a ?? b;
-      const wanted = a !== null ? a - start : b !== null ? b - end : by;
+      const wanted = a !== null ? a - start : b !== null ? b - end : nearestFrame(start + by) - start;
       // A small sideways slip while changing tracks is not meant.
       const shift = Math.abs(by * zoom) < 6 ? 0 : Math.min(Math.max(wanted, -start), session.duration - end);
       if (!shift) stuck = null;
@@ -392,6 +399,8 @@
     }
     landing = { kind: drag.kind, id: drag.id, start, end, row, stuck };
   }
+
+  const nearestFrame = (t: number) => Math.round(t * session.fps) / session.fps;
 
   /** Put the dragged block where its outline is. */
   function land(l: Landing, from: { start: number; end: number; row: number }) {
@@ -415,7 +424,7 @@
       }
     } else if (d.kind !== "seek") {
       if (to) land(to, d);
-      else session.seek(d.kind === "line" && e.offsetY >= TRACKS_Y ? d.start : timeAt(e.offsetX));
+      else session.seek(d.kind === "line" && e.offsetY >= TRACKS_Y ? d.start : session.frameStart(timeAt(e.offsetX)));
       session.seal();
     }
   }

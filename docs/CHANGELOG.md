@@ -4,6 +4,15 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.6.0 — not released yet (after the look review)
+
+### New features
+
+- **All** — Times count whole frames at the video's frame rate, and edges land on frames.
+- **All** — A playback bar under the video, in sync with the timeline.
+- **01 Clips** — The timeline shows only the sound, and each clip has notes.
+- **Style** — Font weights from a menu, text alignment, and an outline section.
+
 ## v0.5.0 — not released yet (projects, timeline, speakers)
 
 ### New features

@@ -2,8 +2,8 @@
 // makes new objects, which is what lets undo simply keep the old ones.
 
 export interface Range { readonly start: number; readonly end: number }
-export interface Clip extends Range { readonly id: string; readonly title: string }
-/** The middle of the text, as shares of the picture's width and height. */
+export interface Clip extends Range { readonly id: string; readonly title: string; readonly notes?: string }
+/** The text's middle height and, depending on its alignment, its left edge, middle or right edge, as shares of the picture's width and height. */
 export interface Pos { readonly x: number; readonly y: number }
 export interface Line extends Range {
   readonly id: string;
@@ -15,10 +15,15 @@ export interface Line extends Range {
   readonly pos?: Pos;
 }
 
+export type Align = "left" | "center" | "right";
+export interface Font { name: string; weights: number[] }
+
 export interface Style {
   readonly font: string;
   readonly size: number;
-  readonly bold: boolean;
+  /** 100 to 900; 400 is regular and 700 bold. */
+  readonly weight: number;
+  readonly align: Align;
   readonly color: string;
   readonly outlineColor: string;
   readonly outlineWidth: number;

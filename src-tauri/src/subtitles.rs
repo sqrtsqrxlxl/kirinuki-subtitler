@@ -1,6 +1,6 @@
 //! Turning lines into SRT and ASS subtitle files.
 
-use crate::model::{Doc, Line, Range, Style};
+use crate::model::{Align, Doc, Line, Range, Style};
 
 /// Lines inside `range`, with times counted from its start.
 pub fn within(lines: &[Line], range: Range) -> Vec<Line> {
@@ -75,6 +75,15 @@ pub fn canvas(width: u32, height: u32) -> (u32, u32) {
 /// Size of the original text compared with the translation above it.
 const SECOND_LINE: f64 = 0.6;
 
+/// Left, middle and right on the bottom row of the keypad that ASS numbers positions by.
+fn column(style: &Style) -> u8 {
+    match style.align {
+        Align::Left => 1,
+        Align::Center => 2,
+        Align::Right => 3,
+    }
+}
+
 fn ass_style(name: &str, style: &Style, side: u32) -> String {
     format!(
         "Style: {name},{font},{size},{color},{color},{outline},&H00000000,{bold},0,0,0,100,100,0,0,1,{ow},0,{align},{side},{side},{margin},1\n",
@@ -82,9 +91,9 @@ fn ass_style(name: &str, style: &Style, side: u32) -> String {
         size = style.size,
         color = ass_color(&style.color),
         outline = ass_color(&style.outline_color),
-        bold = if style.bold { -1 } else { 0 },
+        bold = if style.weight >= 600 { -1 } else { 0 },
         ow = style.outline_width,
-        align = if style.top { 8 } else { 2 },
+        align = column(style) + if style.top { 6 } else { 0 },
         margin = style.margin.round() as i64,
     )
 }
@@ -118,7 +127,11 @@ pub fn ass(lines: &[Line], doc: &Doc, width: u32, height: u32) -> String {
         let Some((top, below)) = texts(line, style) else { continue };
         let mut text = String::new();
         if let Some(p) = line.pos.or(style.pos) {
-            text += &format!("{{\\an5\\pos({:.0},{:.0})}}", p.x * w as f64, p.y * h as f64);
+            text += &format!("{{\\an{}\\pos({:.0},{:.0})}}", column(style) + 3, p.x * w as f64, p.y * h as f64);
+        }
+        // A style can only say bold or not.
+        if !matches!(style.weight, 400 | 700) {
+            text += &format!("{{\\b{}}}", style.weight);
         }
         text += &ass_text(top);
         if let Some(below) = below {
@@ -186,6 +199,15 @@ mod tests {
         assert!(out.contains("Style: 1 佐藤  A,Microsoft YaHei") && out.contains("Style: 2,"), "{out}");
         assert!(out.contains(",1 佐藤  A,佐藤  A,0,0,0,,好") && out.contains(",2,,0,0,0,,{\\an5\\pos(480,540)}好"), "{out}");
         assert!(out.contains("{\\an5\\pos(960,108)}好") && out.contains(",Default,,0,0,0,,好"), "{out}");
+    }
+
+    #[test]
+    fn weight_and_alignment_reach_the_file() {
+        let doc = Doc { style: Style { weight: 500, align: Align::Left, top: true, ..Style::default() }, ..Doc::default() };
+        let out = ass(&[line(0.0, 1.0, "", "好")], &doc, 1920, 1080);
+        assert!(out.contains(",0,0,0,0,100,100,0,0,1,4,0,7,") && out.contains("{\\b500}好"), "{out}");
+        let old: Style = serde_json::from_str(r#"{"font":"A","bold":false}"#).unwrap();
+        assert_eq!((old.weight, old.align), (400, Align::Center));
     }
 
     #[test]

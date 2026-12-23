@@ -3,7 +3,7 @@
 // those already there. Lines with a free position stay exactly where they were put.
 import type { Line } from "./types";
 
-export interface Box { readonly line: Line; readonly width: number; readonly height: number; readonly top: boolean; readonly margin: number; readonly free: boolean }
+export interface Box { readonly line: Line; readonly left: number; readonly width: number; readonly height: number; readonly top: boolean; readonly margin: number; readonly free: boolean }
 
 /** The lines whose places decide where `shown` go: everything that was on screen when each appeared, and so on back. */
 export function chain(lines: readonly Line[], shown: readonly Line[]): Line[] {
@@ -26,11 +26,11 @@ export function place(boxes: readonly Box[], pictureHeight: number): Map<string,
   for (const box of boxes) {
     if (box.free) continue;
     let y = box.top ? box.margin : pictureHeight - box.margin - box.height;
-    const there = placed.filter((p) => p.box.line.end > box.line.start);
+    const there = placed.filter((p) => p.box.line.end > box.line.start && p.box.left < box.left + box.width && box.left < p.box.left + p.box.width);
     for (let moved = true; moved; ) {
       moved = false;
       for (const p of there) {
-        // Touching by less than a hair is rounding, not overlap. All boxes are centred, so they always meet sideways.
+        // Touching by less than a hair is rounding, not overlap.
         if (y + box.height <= p.y + 0.5 || y >= p.y + p.box.height - 0.5) continue;
         y = box.top ? p.y + p.box.height : p.y - box.height;
         moved = true;

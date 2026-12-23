@@ -21,7 +21,7 @@ use job::{Job, Jobs};
 use llm::Llm;
 use model::{merge_ranges, Doc, Line, Media, Project, Range};
 use serde::Serialize;
-use std::{collections::HashMap, future::Future, path::{Path, PathBuf}, sync::Arc};
+use std::{collections::{BTreeMap, BTreeSet, HashMap}, future::Future, path::{Path, PathBuf}, sync::Arc};
 use store::{CustomService, ProjectSummary, Provider, Store};
 use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
 
@@ -280,19 +280,35 @@ async fn test_translation(state: State<'_, App>) -> Answer<()> {
     llm.test().await.map_err(|e| e.message)
 }
 
+#[derive(Serialize)]
+struct Font {
+    name: String,
+    weights: Vec<u16>,
+}
+
 #[tauri::command]
-async fn list_fonts() -> Vec<String> {
+async fn list_fonts() -> Vec<Font> {
     tokio::task::spawn_blocking(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
-        let mut names: Vec<String> = db
-            .faces()
-            .flat_map(|f| f.families.iter().map(|(n, _)| n.clone()))
-            .filter(|n| !n.starts_with(['.', '@']))
+        let mut weights = BTreeMap::<String, BTreeSet<u16>>::new();
+        for face in db.faces() {
+            for (name, _) in face.families.iter().filter(|(n, _)| !n.starts_with(['.', '@'])) {
+                weights.entry(name.clone()).or_default().insert(face.weight.0);
+            }
+        }
+        let mut fonts: Vec<Font> = weights
+            .into_iter()
+            .map(|(name, mut weights)| {
+                // Without a bold of its own, a font can still be thickened.
+                if weights.iter().all(|&w| w < 600) {
+                    weights.insert(700);
+                }
+                Font { name, weights: weights.into_iter().collect() }
+            })
             .collect();
-        names.sort_by_key(|n| n.to_lowercase());
-        names.dedup();
-        names
+        fonts.sort_by_key(|f| f.name.to_lowercase());
+        fonts
     })
     .await
     .unwrap_or_default()

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CustomService, Doc, Format, Generated, Line, Media, Piece, Project, ProjectSummary, Provider, Range, Settings } from "./types";
+import type { CustomService, Doc, Font, Format, Generated, Line, Media, Piece, Project, ProjectSummary, Provider, Range, Settings } from "./types";
 
 export const api = {
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
@@ -25,7 +25,7 @@ export const api = {
   saveTranslation: (provider: Provider, key: string | null, custom: CustomService) =>
     invoke<void>("save_translation", { provider, key, custom }),
   testTranslation: () => invoke<void>("test_translation"),
-  listFonts: () => invoke<string[]>("list_fonts"),
+  listFonts: () => invoke<Font[]>("list_fonts"),
   logPath: () => invoke<string | null>("log_path"),
   logProblem: (message: string) => invoke<void>("log_problem", { message }),
 };

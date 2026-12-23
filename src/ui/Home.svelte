@@ -92,7 +92,7 @@
                 {p.clips} {p.clips === 1 ? "clip" : "clips"}, {p.lines} {p.lines === 1 ? "line" : "lines"}
               {/if}
             </span>
-            <span class="mono quiet">{p.duration ? formatTime(p.duration, 0) : ""}</span>
+            <span class="mono quiet">{p.duration ? formatTime(p.duration) : ""}</span>
             <span class="quiet">{new Date(p.updatedMs).toLocaleDateString()}</span>
           </button>
           <button class="btn bare" onclick={() => remove(p)} aria-label="{p.file ? 'Remove' : 'Delete'} {p.name}">{p.file ? "Remove" : "Delete"}</button>

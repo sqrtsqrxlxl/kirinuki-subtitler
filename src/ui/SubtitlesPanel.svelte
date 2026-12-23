@@ -87,8 +87,8 @@
             onclick={() => session.lineId !== l.id && session.selectLine(l)}
           >
             <div class="when">
-              <TimeField label="Start" value={l.start} onset={(t) => setTime(l, "start", t)} />
-              <TimeField label="End" value={l.end} onset={(t) => setTime(l, "end", t)} />
+              <TimeField fps={session.fps} label="Start" value={l.start} onset={(t) => setTime(l, "start", t)} />
+              <TimeField fps={session.fps} label="End" value={l.end} onset={(t) => setTime(l, "end", t)} />
               <span class="who" style:--speaker={session.doc.speakers[speakerIndex(session.doc, l)]?.color ?? "transparent"}>
                 <select value={l.speaker ?? ""} onchange={(e) => setSpeaker(l, e.currentTarget)} aria-label="Speaker">
                   <option value="">No speaker</option>

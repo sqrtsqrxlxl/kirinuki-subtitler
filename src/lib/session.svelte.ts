@@ -3,6 +3,7 @@ import { api } from "./api";
 import { app } from "./app.svelte";
 import * as edits from "./edit";
 import { History } from "./history";
+import { frameAt } from "./time";
 import { Saver, type SaveState } from "./saver";
 import type { Doc, Line, Media, Project, Range } from "./types";
 
@@ -56,6 +57,7 @@ export class Session {
   }
 
   get duration() { return this.media?.duration ?? 0; }
+  get fps() { return this.media?.fps || 30; }
   get line(): Line | undefined { return this.doc.lines.find((l) => l.id === this.lineId); }
 
   // ---- editing
@@ -249,8 +251,28 @@ export class Session {
   /** Step whole frames, landing exactly on one. */
   stepFrame(by: 1 | -1) {
     if (this.playing) this.video?.pause();
-    const fps = this.media?.fps || 30;
-    this.seek((Math.floor(this.time * fps + 0.05) + by) / fps);
+    this.seek((frameAt(this.time, this.fps) + by) / this.fps);
+  }
+
+  /** Start of the frame that is on screen at `t`. */
+  frameStart(t: number) { return frameAt(t, this.fps) / this.fps; }
+
+  private scrubTo: number | null = null;
+  /** Follow a dragged playhead. One seek per frame is as fast as the picture can go. */
+  scrub(t: number) {
+    if (this.scrubTo === null) {
+      requestAnimationFrame(() => {
+        this.seek(this.frameStart(this.scrubTo!));
+        this.scrubTo = null;
+      });
+    }
+    this.scrubTo = t;
+  }
+
+  /** The player stopped, by itself or not: rest on the frame that shows. */
+  paused() {
+    this.playing = false;
+    this.time = this.frameStart(this.time);
   }
 
   /** Called for every shown frame while playing. */

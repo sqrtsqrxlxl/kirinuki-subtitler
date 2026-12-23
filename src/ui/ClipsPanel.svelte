@@ -3,7 +3,7 @@
   import { app } from "../lib/app.svelte";
   import { MIN_CLIP, lineIn, linesIn, removeClip, updateClip } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
-  import { formatTime } from "../lib/time";
+  import { formatFrames, formatTime } from "../lib/time";
   import type { Clip } from "../lib/types";
   import TimeField from "./TimeField.svelte";
 
@@ -32,7 +32,7 @@
       <button class="btn" onclick={() => session.markClip("in")}>Clip starts here <kbd>I</kbd></button>
       <button class="btn" disabled={session.markIn === null} onclick={() => session.markClip("out")}>Clip ends here <kbd>O</kbd></button>
       {#if session.markIn !== null}
-        <span class="mono">from {formatTime(session.markIn)}</span>
+        <span class="mono">from {formatFrames(session.markIn, session.fps)}</span>
         <button class="btn bare" onclick={() => (session.markIn = null)}>Clear</button>
       {/if}
     </div>
@@ -43,10 +43,14 @@
           class="field title" value={c.title} placeholder="Clip {i + 1}" aria-label="Clip name"
           oninput={(e) => session.edit(updateClip(session.doc, c.id, { title: e.currentTarget.value }), `title:${c.id}`)}
         />
+        <textarea
+          class="field notes" value={c.notes ?? ""} placeholder="Notes" aria-label="Notes" rows="2"
+          oninput={(e) => session.edit(updateClip(session.doc, c.id, { notes: e.currentTarget.value }), `notes:${c.id}`)}
+        ></textarea>
         <div class="row">
-          <TimeField label="Start" value={c.start} onset={(t) => setTime(c, "start", t)} />
-          <TimeField label="End" value={c.end} onset={(t) => setTime(c, "end", t)} />
-          <span class="mono quiet">{formatTime(c.end - c.start, 0)} long</span>
+          <TimeField fps={session.fps} label="Start" value={c.start} onset={(t) => setTime(c, "start", t)} />
+          <TimeField fps={session.fps} label="End" value={c.end} onset={(t) => setTime(c, "end", t)} />
+          <span class="mono quiet">{formatTime(c.end - c.start)} long</span>
         </div>
         <div class="row">
           <button class="btn" onclick={() => session.playRange(c)}>Play</button>
@@ -82,4 +86,5 @@
   .clip { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--hair); }
   .clip.selected { border-color: var(--aqua-ink); background: var(--aqua-soft); }
   .title { font-weight: 600; }
+  .notes { resize: vertical; min-height: 32px; }
 </style>

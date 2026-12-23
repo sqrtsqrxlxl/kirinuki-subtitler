@@ -66,7 +66,7 @@
             {#each clips as c, i (c.id)}
               <label class="check">
                 <input type="checkbox" checked={!skipped.has(c.id)} onchange={() => toggle(c.id)} />
-                <span class="grow">{c.title || `Clip ${i + 1}`}</span><span class="mono quiet">{formatTime(c.end - c.start, 0)}</span>
+                <span class="grow">{c.title || `Clip ${i + 1}`}</span><span class="mono quiet">{formatTime(c.end - c.start)}</span>
               </label>
             {/each}
           </div>
