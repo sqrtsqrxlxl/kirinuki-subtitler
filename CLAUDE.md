@@ -2,8 +2,8 @@
 
 Subtitler is a Windows desktop app written in Rust and Svelte (Tauri). Read
 `docs/DEVELOPMENT.md` before changing it. Planning notes are in `docs/`. The earlier Python web
-app is not part of it any more: on the user's PC it is in `Archive/`, which git ignores, and on
-GitHub it is in the history before v0.4.0. Don't build on it.
+app is not part of it any more: on the user's PC it is in
+`35.99 Archive`, next to this folder, and on GitHub it is in the history before v0.4.0. Don't build on it.
 
 This file describes how this project is actually run, iteration to iteration.
 Read it before doing project-planning work here (triaging feedback, writing an
@@ -54,7 +54,7 @@ unfiltered reporting, not writing code or managing the plan by hand.
 ## Fixed project rules
 
 - Never commit API keys or the user's videos and subtitles. The app keeps its own in
-  `%LOCALAPPDATA%\io.github.sqrtsqrxlxl.subtitler`; `Archive/` holds the old app's.
+  `%LOCALAPPDATA%\io.github.sqrtsqrxlxl.subtitler`; the old app's are in the archive.
 - The user tests by running the app from this folder with `Start Subtitler.bat`, not by
   installing it. After a change, rebuild with `scripts\build.ps1`.
 - Never pipe Chinese/Japanese through the Windows terminal — write UTF-8
