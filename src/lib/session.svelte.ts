@@ -223,7 +223,15 @@ export class Session {
 
   // ---- playback, after Aegisub: Space plays, and Space again goes back to where it started
 
+  /** Replaced each time someone asks for a place, so the timeline knows to show it. */
+  sought = $state.raw({});
+
   seek(t: number) {
+    this.sought = {};
+    this.moveTo(t);
+  }
+
+  private moveTo(t: number) {
     this.time = Math.min(Math.max(0, t), this.duration);
     this.stopAt = null;
     this.returnTo = this.time;
@@ -272,7 +280,7 @@ export class Session {
 
   private stop() {
     this.video?.pause();
-    this.seek(this.returnTo);
+    this.moveTo(this.returnTo);
   }
 
   /** Play a stretch once, then go back to `back`. */

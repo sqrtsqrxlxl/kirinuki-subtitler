@@ -4,13 +4,14 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import { isProjectFile, pickProject, pickProjectTarget, pickVideo, withoutEnding } from "../lib/project-file";
+  import { createFor, isProjectFile, openFile } from "../lib/project-file";
   import { formatLength } from "../lib/time";
   import type { ProjectSummary } from "../lib/types";
+  import type { Pick } from "./App.svelte";
   import DarkButton from "./DarkButton.svelte";
   import Icon from "./Icon.svelte";
 
-  let { onopen }: { onopen: (id: string) => void } = $props();
+  let { onopen, onpick, onnew, onfile }: { onopen: (id: string) => void; onpick: (pick: Pick) => void; onnew: () => void; onfile: () => void } = $props();
   let projects = $state.raw<ProjectSummary[]>([]);
   let dragging = $state(false);
 
@@ -22,25 +23,7 @@
     }
   };
 
-  /** Start a project for a video, after asking where to save it. */
-  async function create(video: string) {
-    const file = await pickProjectTarget("Save the new project as", withoutEnding(video));
-    if (file) onopen((await api.createProject(video, file)).id);
-  }
-  const openFile = async (file: string) => onopen((await api.openProject(file)).id);
-
-  /** Show what goes wrong in any of these. */
-  const attempt = (work: () => Promise<void>) => work().catch((e) => app.fail(e));
-
-  const newProject = () => attempt(async () => {
-    const video = await pickVideo("Choose the video for the new project");
-    if (video) await create(video);
-  });
-  const openProject = () => attempt(async () => {
-    const file = await pickProject();
-    if (file) await openFile(file);
-  });
-  const drop = (path: string) => attempt(() => (isProjectFile(path) ? openFile(path) : create(path)));
+  const drop = (path: string) => onpick(() => (isProjectFile(path) ? openFile(path) : createFor(path)));
 
   /** The name of the folder a file is in. */
   const folderOf = (file: string) => file.split(/[\\/]/).at(-2) ?? "";
@@ -65,7 +48,7 @@
     void load();
     const off = getCurrentWebview().onDragDropEvent(({ payload }) => {
       dragging = payload.type === "enter" || payload.type === "over";
-      if (payload.type === "drop" && payload.paths[0]) void drop(payload.paths[0]);
+      if (payload.type === "drop" && payload.paths[0]) drop(payload.paths[0]);
     });
     return () => void off.then((f) => f());
   });
@@ -83,8 +66,8 @@
     <header>
       <h2>Projects</h2>
       <span class="grow"></span>
-      <button class="btn" onclick={openProject}><Icon name="folder" />Open project</button>
-      <button class="btn primary" onclick={newProject}><Icon name="plus" />New project</button>
+      <button class="btn" onclick={onfile} title="Open project (Ctrl+O)"><Icon name="folder" />Open project</button>
+      <button class="btn primary" onclick={onnew} title="New project (Ctrl+N)"><Icon name="plus" />New project</button>
     </header>
     <ul>
       {#each projects as p (p.id)}

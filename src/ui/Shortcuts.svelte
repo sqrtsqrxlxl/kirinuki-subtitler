@@ -10,7 +10,7 @@
     ["Clips", [["I", "Clip starts here"], ["O", "Clip ends here"], ["Enter", "Change its name (or double-click)"], ["Delete", "Remove the clip"]]],
     ["Subtitles", [["↑ ↓", "Previous or next line"], ["Enter", "Edit the Chinese (or double-click); again for the next line"], ["Shift+Enter", "While typing: line break"], ["Esc", "Stop typing"], ["[ ]", "Line starts or ends here"], ["N", "New line here"], ["Ctrl+Enter", "Split the line"], ["M", "Merge with the next line"], ["Delete", "Delete the line"]]],
     ["Speakers", [["1 to 9", "Give the line to that speaker"], ["0", "Take the speaker away"], ["Ctrl+1 to 9", "The same while typing"], ["Drag", "On the video: move that speaker's subtitles, with Shift only this line. The corners change the size"]]],
-    ["Everywhere", [["Ctrl+Z", "Undo"], ["Ctrl+Y", "Redo"], ["Ctrl+S", "Save the project"], ["Ctrl+Shift+S", "Save the project as another file"], ["Ctrl+Wheel", "Zoom the timeline, down to single frames"]]],
+    ["Everywhere", [["Ctrl+Z", "Undo"], ["Ctrl+Y", "Redo"], ["Ctrl+N", "New project"], ["Ctrl+O", "Open a project"], ["Ctrl+S", "Save the project"], ["Ctrl+Shift+S", "Save the project as another file"], ["Ctrl+Wheel", "Zoom the timeline, down to single frames"]]],
   ];
 </script>
 

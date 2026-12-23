@@ -19,7 +19,7 @@
   import Timeline from "./Timeline.svelte";
   import VideoPane from "./VideoPane.svelte";
 
-  let { session, onhome }: { session: Session; onhome: () => void } = $props();
+  let { session, onhome, onnew, onfile }: { session: Session; onhome: () => void; onnew: () => void; onfile: () => void } = $props();
   let help = $state(false);
 
   const tabs: [Tab, string][] = [["clips", "Clips"], ["subtitles", "Subtitles"], ["style", "Style"], ["export", "Export"]];
@@ -45,6 +45,13 @@
     } catch (e) {
       app.fail(e);
     }
+  }
+
+  /** Everything is saved as it is made; this is for being sure. */
+  async function save() {
+    if (!session.file) return saveAs();
+    // The session itself says when saving fails.
+    await session.save().then(() => app.tell("Saved"), () => {});
   }
 
   // ---- the panel being worked in: the last one clicked, or reached with the keyboard
@@ -101,7 +108,7 @@
     if (e.ctrlKey || e.metaKey) {
       if (key === "z") return done(() => (e.shiftKey ? session.redo() : session.undo()));
       if (key === "y") return done(() => session.redo());
-      if (key === "s") return done(() => void (e.shiftKey || !session.file ? saveAs() : session.save().catch(() => {})));
+      if (key === "s") return done(() => void (e.shiftKey ? saveAs() : save()));
       // Speakers also while typing.
       const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
       if (digit) return done(() => session.assign(Number(digit)));
@@ -148,6 +155,12 @@
   <header>
     <div class="left">
       <button class="btn icon" onclick={onhome} aria-label="Projects" title="Projects"><Icon name="back" /></button>
+      <button class="btn icon" onclick={onnew} aria-label="New project" title="New project (Ctrl+N)"><Icon name="new" /></button>
+      <button class="btn icon" onclick={onfile} aria-label="Open project" title="Open project (Ctrl+O)"><Icon name="folder" /></button>
+      {#if session.file}
+        <button class="btn icon" onclick={save} aria-label="Save" title="Save (Ctrl+S)"><Icon name="save" /></button>
+        <button class="btn icon" onclick={saveAs} aria-label="Save as" title="Save as (Ctrl+Shift+S)"><Icon name="saveAs" /></button>
+      {:else}<button class="btn" onclick={saveAs} title="Save project (Ctrl+S)"><Icon name="save" />Save project</button>{/if}
       <h1 class="cut" title={session.name}>{session.name}</h1>
     </div>
     <div class="tabs" role="tablist">
@@ -158,8 +171,6 @@
     <div class="right">
       <button class="btn icon" disabled={!session.canUndo} onclick={() => session.undo()} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
       <button class="btn icon" disabled={!session.canRedo} onclick={() => session.redo()} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" /></button>
-      {#if session.file}<button class="btn icon" onclick={saveAs} aria-label="Save as" title="Save as (Ctrl+Shift+S)"><Icon name="save" /></button>
-      {:else}<button class="btn" onclick={saveAs} title="Save project (Ctrl+S)"><Icon name="save" />Save project</button>{/if}
       <button class="btn icon" onclick={() => (help = true)} aria-label="Keys" title="Keys"><Icon name="keys" /></button>
       <DarkButton />
       <button class="btn icon" onclick={() => (app.settingsOpen = true)} aria-label="Settings" title="Settings"><Icon name="settings" /></button>

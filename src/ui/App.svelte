@@ -1,9 +1,15 @@
+<script module lang="ts">
+  /** Asks for a project: its id, or null when the user changed their mind. */
+  export type Pick = () => Promise<string | null>;
+</script>
+
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { ask } from "@tauri-apps/plugin-dialog";
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
+  import { chooseNew, chooseOpen } from "../lib/project-file";
   import { Session } from "../lib/session.svelte";
   import Home from "./Home.svelte";
   import Icon from "./Icon.svelte";
@@ -55,6 +61,37 @@
     app.notice = null;
   }
 
+  let picking = false;
+  /** Go to another project, from the list or from inside one. What is open is saved first. */
+  async function goTo(pick: Pick) {
+    if (picking) return;
+    picking = true;
+    try {
+      if (session && !(await mayLeave())) return;
+      const id = await pick();
+      if (!id) return;
+      // Changes made meanwhile, and a stopped job that is still winding down.
+      await session?.save();
+      for (let i = 0; app.job && i < 100; i++) await new Promise((r) => setTimeout(r, 50));
+      app.notice = null;
+      void open(id);
+    } catch (e) {
+      app.fail(e);
+    } finally {
+      picking = false;
+    }
+  }
+  const newProject = () => goTo(chooseNew);
+  const openProject = () => goTo(chooseOpen);
+
+  function keydown(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || document.querySelector("dialog[open]")) return;
+    const go = { n: newProject, o: openProject }[e.key.toLowerCase()];
+    if (!go) return;
+    e.preventDefault();
+    void go();
+  }
+
   onMount(() => {
     app.start().catch((e) => app.fail(e));
     const off = win.onCloseRequested(async (e) => {
@@ -65,11 +102,13 @@
   });
 </script>
 
+<svelte:window onkeydown={keydown} />
+
 {#if app.settings}
   {#if session}
-    {#key session}<Workspace {session} onhome={goHome} />{/key}
+    {#key session}<Workspace {session} onhome={goHome} onnew={newProject} onfile={openProject} />{/key}
   {:else}
-    <Home onopen={open} />
+    <Home onopen={open} onpick={goTo} onnew={newProject} onfile={openProject} />
   {/if}
 {/if}
 

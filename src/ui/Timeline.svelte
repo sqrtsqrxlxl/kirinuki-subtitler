@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { app } from "../lib/app.svelte";
   import { MIN_CLIP, MIN_LINE, speakerIndex, speakerName, updateClip, updateLine } from "../lib/edit";
   import type { Session } from "../lib/session.svelte";
@@ -92,24 +93,33 @@
   });
 
   $effect(() => {
-    if (width && !zoom) zoom = Math.max(fitZoom, Math.min(60, width / 60));
+    if (!width || zoom) return;
+    zoom = Math.max(fitZoom, Math.min(60, width / 60));
+    untrack(() => showTime(session.time));
   });
 
-  function zoomBy(factor: number, px = session.time >= origin && session.time <= origin + view ? x(session.time) : width / 2) {
+  function zoomBy(factor: number, px = inView(session.time) ? x(session.time) : width / 2) {
     const t = timeAt(px);
     zoom = Math.min(Math.max(fitZoom, zoom * factor), maxZoom);
     origin = clampOrigin(t - px / zoom);
   }
 
+  const inView = (t: number) => t >= origin && t <= origin + view;
   function showTime(t: number) {
-    if (t < origin || t > origin + view) origin = clampOrigin(t - view * 0.1);
+    if (!inView(t)) origin = clampOrigin(t - view * 0.1);
   }
   let drag: Drag | null = null;
   let landing = $state.raw<Landing | null>(null);
   let hovered = $state<string | null>(null);
+  // Go where someone asked to be, and follow the playhead while it can be seen.
+  // Scrolling or zooming away from it is never undone.
+  let shown = untrack(() => ({ time: session.time, sought: session.sought }));
   $effect(() => {
-    const t = session.time;
-    if (zoom && !drag) showTime(t);
+    const now = { time: session.time, sought: session.sought };
+    untrack(() => {
+      if (zoom && !drag && (now.sought !== shown.sought || inView(shown.time))) showTime(now.time);
+    });
+    shown = now;
   });
 
   // ---- drawing

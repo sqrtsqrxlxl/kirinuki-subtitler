@@ -355,8 +355,34 @@ try {
   await keys(".");
   await sleep(200);
   assert.ok(Math.abs((await js("return document.querySelector('video').currentTime")) - t1 - 1 / 30) < 0.02);
+  // Scrolling and zooming away from the playhead stay put, paused and playing; asking for a place shows it.
+  const playheadX = () => js("return new DOMMatrix(getComputedStyle(document.querySelector('.playhead')).transform).m41");
+  const wheel = (deltaY, ctrlKey = false) => js("document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', { deltaY: arguments[0], ctrlKey: arguments[1], clientX: arguments[2], bubbles: true, cancelable: true }))", deltaY, ctrlKey, box.x + box.w / 2);
+  const onScreen = (at) => at >= 0 && at <= box.w;
+  await zoom(0.5);
+  await sleep(200);
+  assert.ok(onScreen(await playheadX()));
+  for (let i = 0; i < 8; i++) await wheel(400);
+  await sleep(300);
+  const away = await playheadX();
+  assert.ok(away < -500, `scrolled back to the playhead: ${away}`);
+  await wheel(-300, true);
+  await sleep(300);
+  assert.ok((await playheadX()) < away * 1.5, "zoomed back to the playhead");
+  await shot("4e-scrolled-away");
+  await keys(" ");
+  await sleep(1000);
+  assert.equal(await js("return document.querySelector('video').paused"), false);
+  assert.ok((await playheadX()) < 0, "playing pulled the view back");
+  await keys(" ");
+  await sleep(400);
+  assert.ok((await playheadX()) < 0, "stopping pulled the view back");
+  await keys(".");
+  await sleep(300);
+  assert.ok(onScreen(await playheadX()), "a step did not show the playhead");
   await zoom(0);
   await sleep(800);
+  pass("the timeline scrolls and zooms away from the playhead");
   pass("speakers have tracks, overlap on screen, and can be placed freely");
 
   // One panel is outlined, the one last clicked. The colours switch and stay switched.
@@ -393,6 +419,8 @@ try {
   await shot("6-exported");
   pass(`exported ${files.join(", ")}`);
 
+  await labelled("Save");
+  await until("said to be saved", () => js("return document.querySelector('.notice span')?.innerText === 'Saved'"), 5);
   await labelled("Projects");
   await until("home", () => js("return !!document.querySelector('.project')"));
   await sleep(400);

@@ -4,6 +4,18 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.8.4 — not released yet (scrolling, and opening projects)
+
+### Bug fixes
+
+- **All** — The timeline can be scrolled and zoomed anywhere. It used to jump back to the playhead as
+  soon as the playhead left the view.
+
+### New features
+
+- **All** — New, Open, Save and Save as next to the project's name, with Ctrl+N, Ctrl+O, Ctrl+S and
+  Ctrl+Shift+S. Opening another project saves the one that is open first.
+
 ## v0.8.3 — not released yet (a spectrogram to work with)
 
 ### New features
