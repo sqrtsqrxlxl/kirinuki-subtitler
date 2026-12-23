@@ -1,0 +1,309 @@
+//! The desktop app: what the window can ask the Rust side to do.
+
+pub mod export;
+pub mod ffmpeg;
+pub mod job;
+pub mod llm;
+mod log;
+pub mod model;
+pub mod peaks;
+pub mod server;
+pub mod speech;
+pub mod store;
+pub mod subtitles;
+pub mod translate;
+
+use export::{Export, Format, Piece};
+use job::{Job, Jobs};
+use llm::Llm;
+use model::{merge_ranges, Doc, Line, Media, Project, Range};
+use serde::Serialize;
+use std::{collections::HashMap, future::Future, path::{Path, PathBuf}, sync::Arc};
+use store::{CustomService, ProjectSummary, Provider, Store};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
+
+type Answer<T> = Result<T, String>;
+
+struct App {
+    store: Arc<Store>,
+    jobs: Jobs,
+    media_url: String,
+}
+
+/// Errors reach the person as one readable sentence; the full chain goes in the log.
+fn say(e: anyhow::Error) -> String {
+    if e.to_string() != job::CANCELLED {
+        log::write(format!("error: {e:#}"));
+    }
+    e.to_string()
+}
+
+#[derive(Clone, Serialize)]
+struct Progress<'a> {
+    id: &'a str,
+    fraction: f64,
+    message: &'a str,
+}
+
+/// Run something slow under the id the window chose, so it can show progress and cancel.
+async fn with_job<T, F: Future<Output = anyhow::Result<T>>>(
+    app: &AppHandle, state: &App, id: &str, work: impl FnOnce(Job) -> F,
+) -> Answer<T> {
+    let token = state.jobs.start(id);
+    let (handle, name) = (app.clone(), id.to_string());
+    let job = Job::new(token, move |fraction, message| {
+        let _ = handle.emit("progress", Progress { id: &name, fraction, message });
+    });
+    let result = work(job).await;
+    state.jobs.finish(id);
+    result.map_err(say)
+}
+
+#[tauri::command]
+fn list_projects(state: State<App>) -> Answer<Vec<ProjectSummary>> {
+    state.store.list().map_err(say)
+}
+
+#[tauri::command]
+fn create_project(state: State<App>, path: String) -> Answer<Project> {
+    state.store.create(Path::new(&path)).map_err(say)
+}
+
+#[tauri::command]
+fn delete_project(state: State<App>, id: String) -> Answer<()> {
+    state.store.delete(&id).map_err(say)
+}
+
+#[tauri::command]
+fn load_project(state: State<App>, id: String) -> Answer<Project> {
+    state.store.load(&id).map_err(say)
+}
+
+#[tauri::command]
+fn relink_project(state: State<App>, id: String, path: String) -> Answer<Project> {
+    state.store.relink(&id, Path::new(&path)).map_err(say)
+}
+
+#[tauri::command]
+fn save_doc(state: State<App>, id: String, doc: Doc) -> Answer<()> {
+    state.store.save_doc(&id, doc).map_err(say)
+}
+
+/// Make sure the preview, sound and waveform exist, and describe the video.
+#[tauri::command]
+async fn prepare_media(app: AppHandle, state: State<'_, App>, job: String, id: String, force: bool) -> Answer<Media> {
+    let store = state.store.clone();
+    with_job(&app, &state, &job, |job| async move {
+        let project = store.load(&id)?;
+        let video = Path::new(&project.video_path);
+        store::check_video(video)?;
+        if let (Some(media), false) = (store.media(&id), force) {
+            return Ok(media);
+        }
+        let dir = store.dir(&id)?;
+        let media = ffmpeg::prepare(&job, video, &dir, force).await?;
+        if media.has_audio {
+            let (wav, out) = (dir.join("audio.wav"), dir.join("peaks.bin"));
+            tokio::task::spawn_blocking(move || store::write_atomic(&out, &peaks::from_wav(&wav)?)).await??;
+        }
+        // Written last: its presence means everything above finished.
+        store::write_json(&dir.join("media.json"), &media)?;
+        Ok(media)
+    })
+    .await
+}
+
+#[tauri::command]
+fn load_peaks(state: State<App>, id: String) -> Answer<Response> {
+    let file = state.store.dir(&id).map_err(say)?.join("peaks.bin");
+    Ok(Response::new(std::fs::read(file).unwrap_or_default()))
+}
+
+#[derive(Serialize)]
+struct Generated {
+    ranges: Vec<Range>,
+    lines: Vec<Line>,
+    problem: Option<String>,
+}
+
+/// Speech to translated subtitle lines. The window decides what to do with them.
+#[tauri::command]
+async fn make_subtitles(app: AppHandle, state: State<'_, App>, job: String, id: String, ranges: Vec<Range>) -> Answer<Generated> {
+    let store = state.store.clone();
+    with_job(&app, &state, &job, |job| async move {
+        // Find out about a bad key now, not after minutes of transcribing.
+        job.report(0.0, "Checking the translation service");
+        let llm = Llm::new(&store.settings())?;
+        tokio::select! {
+            _ = job.cancel.cancelled() => anyhow::bail!(job::CANCELLED),
+            r = llm.test() => match r {
+                Err(e) if e.fatal => return Err(e.into()),
+                _ => {}
+            }
+        }
+        let ranges = merge_ranges(ranges);
+        let words = speech::transcribe(&job.part(0.0, 0.6), store.root(), &id, &ranges).await?;
+        if words.is_empty() {
+            anyhow::bail!("No speech was found in this part of the video.");
+        }
+        let made = translate::make_lines(&job.part(0.6, 1.0), &llm, &words, &ranges).await?;
+        Ok(Generated { ranges, lines: made.lines, problem: made.problem })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn translate_lines(app: AppHandle, state: State<'_, App>, job: String, lines: Vec<Line>, wanted: Vec<String>) -> Answer<HashMap<String, String>> {
+    let store = state.store.clone();
+    with_job(&app, &state, &job, |job| async move {
+        let llm = Llm::new(&store.settings())?;
+        translate::translate_lines(&job, &llm, &lines, &wanted).await
+    })
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn export_project(
+    app: AppHandle, state: State<'_, App>, job: String, id: String, doc: Doc, format: Format, pieces: Vec<Piece>, dir: String,
+) -> Answer<Vec<PathBuf>> {
+    let store = state.store.clone();
+    with_job(&app, &state, &job, |job| async move {
+        let project = store.load(&id)?;
+        let video = Path::new(&project.video_path);
+        store::check_video(video)?;
+        let media = store.media(&id).ok_or_else(|| anyhow::anyhow!("The video is not ready yet."))?;
+        let work_dir = store.dir(&id)?;
+        let files = Export { video, media: &media, doc: &doc, format, out_dir: Path::new(&dir), work_dir: &work_dir }.run(&job, &pieces).await?;
+        store.update_settings(|s| s.export_dir = dir.clone())?;
+        Ok(files)
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_job(state: State<App>, id: String) {
+    state.jobs.cancel(&id);
+}
+
+/// Settings as the window sees them. Keys themselves are never sent back to it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsView {
+    provider: Provider,
+    has_key: HashMap<Provider, bool>,
+    custom: CustomService,
+    export_dir: String,
+    speech_ready: bool,
+    media_url: String,
+    version: String,
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle, state: State<App>) -> SettingsView {
+    let s = state.store.settings();
+    SettingsView {
+        has_key: s.keys.iter().map(|(p, k)| (*p, !k.is_empty())).collect(),
+        provider: s.provider,
+        custom: s.custom,
+        export_dir: s.export_dir,
+        speech_ready: speech::model_ready(state.store.root()),
+        media_url: state.media_url.clone(),
+        version: app.package_info().version.to_string(),
+    }
+}
+
+/// `key` is None when the person left the saved key alone.
+#[tauri::command]
+fn save_translation(state: State<App>, provider: Provider, key: Option<String>, custom: CustomService) -> Answer<()> {
+    state
+        .store
+        .update_settings(|s| {
+            s.provider = provider;
+            s.custom = custom;
+            if let Some(key) = key {
+                s.keys.insert(provider, key.trim().to_string());
+            }
+        })
+        .map_err(say)
+}
+
+#[tauri::command]
+async fn test_translation(state: State<'_, App>) -> Answer<()> {
+    let llm = Llm::new(&state.store.settings()).map_err(|e| e.message)?;
+    llm.test().await.map_err(|e| e.message)
+}
+
+#[tauri::command]
+async fn list_fonts() -> Vec<String> {
+    tokio::task::spawn_blocking(|| {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        let mut names: Vec<String> = db
+            .faces()
+            .flat_map(|f| f.families.iter().map(|(n, _)| n.clone()))
+            .filter(|n| !n.starts_with(['.', '@']))
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names.dedup();
+        names
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+fn log_path() -> Option<PathBuf> {
+    log::path().map(Path::to_path_buf)
+}
+
+/// Problems in the window itself, so they end up in the same log.
+#[tauri::command]
+fn log_problem(message: String) {
+    log::write(format!("window: {}", message.chars().take(4000).collect::<String>()));
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let root = std::env::var_os("SUBTITLER_DATA").map(PathBuf::from).map_or_else(|| app.path().app_local_data_dir(), Ok)?;
+            let store = Arc::new(Store::new(root.clone())?);
+            log::init(root.join("log.txt"));
+            log::write(format!("Subtitler {} started", app.package_info().version));
+            if let Ok(dir) = app.path().resource_dir() {
+                ffmpeg::set_bundled_dir(dir.join("bin"));
+            }
+            let files = store.clone();
+            let media_url = server::start(move |id, name| {
+                let dir = files.dir(id).ok()?;
+                match name {
+                    "thumb" => Some(dir.join("thumb.jpg")),
+                    "preview" if files.media(id)?.direct => Some(files.load(id).ok()?.video_path.into()),
+                    "preview" => Some(dir.join("preview.mp4")),
+                    _ => None,
+                }
+            })?;
+            app.manage(App { store, jobs: Jobs::default(), media_url });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                window.state::<App>().jobs.cancel_all();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_projects, create_project, delete_project, load_project, relink_project, save_doc,
+            prepare_media, load_peaks, make_subtitles, translate_lines, export_project, cancel_job,
+            get_settings, save_translation, test_translation, list_fonts, log_path, log_problem
+        ])
+        .run(tauri::generate_context!())
+        .expect("the app window could not be opened");
+}

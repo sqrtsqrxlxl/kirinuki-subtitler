@@ -1,0 +1,26 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { CustomService, Doc, Format, Generated, Line, Media, Piece, Project, ProjectSummary, Provider, Range, Settings } from "./types";
+
+export const api = {
+  listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  createProject: (path: string) => invoke<Project>("create_project", { path }),
+  deleteProject: (id: string) => invoke<void>("delete_project", { id }),
+  loadProject: (id: string) => invoke<Project>("load_project", { id }),
+  relinkProject: (id: string, path: string) => invoke<Project>("relink_project", { id, path }),
+  saveDoc: (id: string, doc: Doc) => invoke<void>("save_doc", { id, doc }),
+  loadPeaks: async (id: string) => new Uint8Array(await invoke<ArrayBuffer>("load_peaks", { id })),
+  prepareMedia: (job: string, id: string, force: boolean) => invoke<Media>("prepare_media", { job, id, force }),
+  makeSubtitles: (job: string, id: string, ranges: readonly Range[]) => invoke<Generated>("make_subtitles", { job, id, ranges }),
+  translateLines: (job: string, lines: readonly Line[], wanted: string[]) =>
+    invoke<Record<string, string>>("translate_lines", { job, lines, wanted }),
+  exportProject: (job: string, id: string, doc: Doc, format: Format, pieces: Piece[], dir: string) =>
+    invoke<string[]>("export_project", { job, id, doc, format, pieces, dir }),
+  cancelJob: (id: string) => invoke<void>("cancel_job", { id }),
+  getSettings: () => invoke<Settings>("get_settings"),
+  saveTranslation: (provider: Provider, key: string | null, custom: CustomService) =>
+    invoke<void>("save_translation", { provider, key, custom }),
+  testTranslation: () => invoke<void>("test_translation"),
+  listFonts: () => invoke<string[]>("list_fonts"),
+  logPath: () => invoke<string | null>("log_path"),
+  logProblem: (message: string) => invoke<void>("log_problem", { message }),
+};

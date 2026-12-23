@@ -1,0 +1,62 @@
+// State shared by the whole window: settings, messages and the one slow job.
+import { listen } from "@tauri-apps/api/event";
+import { api } from "./api";
+import { newId } from "./edit";
+import type { Settings } from "./types";
+
+export type JobKind = "prepare" | "subtitles" | "translate" | "export";
+
+class AppState {
+  settings = $state.raw<Settings | null>(null);
+  settingsOpen = $state(false);
+  notice = $state.raw<{ text: string; bad: boolean } | null>(null);
+  job = $state<{ id: string; kind: JobKind; fraction: number; message: string; cancelling: boolean } | null>(null);
+
+  async start() {
+    await listen<{ id: string; fraction: number; message: string }>("progress", ({ payload }) => {
+      if (this.job?.id !== payload.id) return;
+      this.job.fraction = payload.fraction;
+      if (payload.message) this.job.message = payload.message;
+    });
+    await this.reloadSettings();
+  }
+
+  async reloadSettings() {
+    this.settings = await api.getSettings();
+  }
+
+  tell(text: string) {
+    this.notice = { text, bad: false };
+  }
+
+  fail(e: unknown) {
+    this.notice = { text: e instanceof Error ? e.message : String(e), bad: true };
+  }
+
+  /** Run a slow task with progress and Cancel. Undefined if it failed, was cancelled, or another is running. */
+  async run<T>(kind: JobKind, message: string, work: (job: string) => Promise<T>): Promise<T | undefined> {
+    if (this.job) {
+      this.fail("Something else is still running. Wait for it to finish or cancel it.");
+      return undefined;
+    }
+    const id = newId();
+    this.job = { id, kind, fraction: 0, message, cancelling: false };
+    this.notice = null;
+    try {
+      return await work(id);
+    } catch (e) {
+      if (String(e) !== "cancelled") this.fail(e);
+      return undefined;
+    } finally {
+      this.job = null;
+    }
+  }
+
+  cancel() {
+    if (!this.job) return;
+    this.job.cancelling = true;
+    void api.cancelJob(this.job.id);
+  }
+}
+
+export const app = new AppState();

@@ -1,0 +1,156 @@
+//! Turning lines into SRT and ASS subtitle files.
+
+use crate::model::{Line, Range, Style};
+
+/// Lines inside `range`, with times counted from its start.
+pub fn within(lines: &[Line], range: Range) -> Vec<Line> {
+    let mut out: Vec<Line> = lines
+        .iter()
+        .filter(|l| l.end > range.start && l.start < range.end)
+        .map(|l| Line {
+            start: (l.start - range.start).max(0.0),
+            end: l.end.min(range.end) - range.start,
+            ..l.clone()
+        })
+        .collect();
+    out.sort_by(|a, b| a.start.total_cmp(&b.start));
+    out
+}
+
+/// What goes on screen for a line, or None when there is nothing to show.
+fn texts<'a>(line: &'a Line, style: &Style) -> Option<(&'a str, Option<&'a str>)> {
+    let (source, target) = (line.source.trim(), line.target.trim());
+    match (target.is_empty(), source.is_empty()) {
+        (true, _) => (style.bilingual && !source.is_empty()).then_some((source, None)),
+        (false, false) if style.bilingual => Some((target, Some(source))),
+        _ => Some((target, None)),
+    }
+}
+
+/// Split a time into h, m, s and a remainder. Rounds first, so 1.9996 s is 2.000 s.
+fn split_time(t: f64, per_second: u64) -> (u64, u64, u64, u64) {
+    let units = (t.max(0.0) * per_second as f64).round() as u64;
+    let s = units / per_second;
+    (s / 3600, s / 60 % 60, s % 60, units % per_second)
+}
+
+pub fn srt(lines: &[Line], style: &Style) -> String {
+    let time = |t| {
+        let (h, m, s, ms) = split_time(t, 1000);
+        format!("{h:02}:{m:02}:{s:02},{ms:03}")
+    };
+    // The byte-order mark makes players on Chinese Windows read the file as UTF-8.
+    let mut out = String::from("\u{feff}");
+    for (i, (line, (top, below))) in lines.iter().filter_map(|l| Some((l, texts(l, style)?))).enumerate() {
+        out += &format!("{}\r\n{} --> {}\r\n{}\r\n", i + 1, time(line.start), time(line.end), top.replace('\n', "\r\n"));
+        if let Some(below) = below {
+            out += &format!("{}\r\n", below.replace('\n', "\r\n"));
+        }
+        out += "\r\n";
+    }
+    out
+}
+
+fn ass_color(hex: &str) -> String {
+    let h = hex.trim_start_matches('#');
+    match (h.len() == 6 && h.is_ascii()).then(|| (&h[0..2], &h[2..4], &h[4..6])) {
+        Some((r, g, b)) => format!("&H00{b}{g}{r}").to_uppercase(),
+        None => "&H00FFFFFF".into(),
+    }
+}
+
+/// Text can't be allowed to look like ASS formatting commands.
+fn ass_text(text: &str) -> String {
+    text.replace('\\', "\u{29f5}").replace('{', "\u{ff5b}").replace('}', "\u{ff5d}").replace('\n', "\\N")
+}
+
+/// The size of the drawing area subtitles are laid out in: short side 1080.
+pub fn canvas(width: u32, height: u32) -> (u32, u32) {
+    let short = width.min(height).max(1) as f64;
+    let scale = |v: u32| (v as f64 * 1080.0 / short).round() as u32;
+    (scale(width), scale(height))
+}
+
+/// Size of the original text compared with the translation above it.
+const SECOND_LINE: f64 = 0.6;
+
+pub fn ass(lines: &[Line], style: &Style, width: u32, height: u32) -> String {
+    let (w, h) = canvas(width, height);
+    let time = |t| {
+        let (h, m, s, cs) = split_time(t, 100);
+        format!("{h}:{m:02}:{s:02}.{cs:02}")
+    };
+    let side = w / 20;
+    let mut out = format!(
+        "\u{feff}[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\n\
+         ScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
+         Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, \
+         Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, \
+         MarginR, MarginV, Encoding\n\
+         Style: Default,{font},{size},{color},{color},{outline},&H00000000,{bold},0,0,0,100,100,0,0,1,{ow},0,{align},{side},{side},{margin},1\n\n\
+         [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+        font = style.font.replace([',', '\n'], " "),
+        size = style.size,
+        color = ass_color(&style.color),
+        outline = ass_color(&style.outline_color),
+        bold = if style.bold { -1 } else { 0 },
+        ow = style.outline_width,
+        align = if style.top { 8 } else { 2 },
+        margin = style.margin.round() as i64,
+    );
+    for line in lines {
+        let Some((top, below)) = texts(line, style) else { continue };
+        let mut text = ass_text(top);
+        if let Some(below) = below {
+            text += &format!("\\N{{\\fs{}}}{}", (style.size * SECOND_LINE).round(), ass_text(below));
+        }
+        out += &format!("Dialogue: 0,{},{},Default,,0,0,0,,{text}\n", time(line.start), time(line.end));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(start: f64, end: f64, source: &str, target: &str) -> Line {
+        Line { id: "x".into(), start, end, source: source.into(), target: target.into() }
+    }
+
+    #[test]
+    fn times_round_without_overflowing() {
+        let out = srt(&[line(1.9996, 3599.9999, "", "好")], &Style::default());
+        assert!(out.contains("00:00:02,000 --> 01:00:00,000"), "{out}");
+        let out = ass(&[line(1.996, 2.5, "", "好")], &Style::default(), 1920, 1080);
+        assert!(out.contains("0:00:02.00,0:00:02.50"), "{out}");
+    }
+
+    #[test]
+    fn clip_lines_are_cut_and_shifted() {
+        let lines = [line(1.0, 3.0, "", "a"), line(9.0, 12.0, "", "b"), line(20.0, 21.0, "", "c")];
+        let got = within(&lines, Range { start: 2.0, end: 10.0 });
+        let times: Vec<_> = got.iter().map(|l| (l.start, l.end, l.target.as_str())).collect();
+        assert_eq!(times, [(0.0, 1.0, "a"), (7.0, 8.0, "b")]);
+    }
+
+    #[test]
+    fn untranslated_lines_are_left_out_of_chinese_only_files() {
+        let lines = [line(0.0, 1.0, "はい", ""), line(1.0, 2.0, "ええ", "对")];
+        let plain = srt(&lines, &Style::default());
+        assert!(!plain.contains("はい") && plain.contains("1\r\n00:00:01"));
+        let both = srt(&lines, &Style { bilingual: true, ..Style::default() });
+        assert!(both.contains("はい") && both.contains("对\r\nええ"));
+    }
+
+    #[test]
+    fn text_cannot_inject_formatting() {
+        let out = ass(&[line(0.0, 1.0, "", "{\\fs999}hi\nyo")], &Style::default(), 1080, 1920);
+        assert!(out.contains("｛⧵fs999｝hi\\Nyo") && out.contains("PlayResX: 1080\nPlayResY: 1920"), "{out}");
+    }
+
+    #[test]
+    fn colours_are_blue_green_red() {
+        assert_eq!(ass_color("#FF8001"), "&H000180FF");
+        assert_eq!(ass_color("nonsense"), "&H00FFFFFF");
+    }
+}

@@ -1,0 +1,148 @@
+//! The saved shape of a project. The UI edits a `Doc`; everything else about a
+//! project is owned by the Rust side.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Clip {
+    pub id: String,
+    pub start: f64,
+    pub end: f64,
+    #[serde(default)]
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Line {
+    pub id: String,
+    pub start: f64,
+    pub end: f64,
+    /// What was said.
+    pub source: String,
+    /// The translation shown on screen.
+    pub target: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Style {
+    pub font: String,
+    /// Sizes are in units where the short side of the video is 1080.
+    pub size: f64,
+    pub bold: bool,
+    pub color: String,
+    pub outline_color: String,
+    pub outline_width: f64,
+    pub top: bool,
+    pub margin: f64,
+    /// Show the original line in smaller text under the translation.
+    pub bilingual: bool,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Style {
+            font: "Microsoft YaHei".into(),
+            size: 72.0,
+            bold: true,
+            color: "#FFFFFF".into(),
+            outline_color: "#000000".into(),
+            outline_width: 4.0,
+            top: false,
+            margin: 48.0,
+            bilingual: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Doc {
+    pub clips: Vec<Clip>,
+    pub lines: Vec<Line>,
+    pub style: Style,
+}
+
+impl Doc {
+    pub fn validate(&self) -> anyhow::Result<()> {
+        let bad = |start: f64, end: f64| !start.is_finite() || !end.is_finite() || start < 0.0 || end <= start;
+        if self.lines.iter().any(|l| bad(l.start, l.end)) {
+            anyhow::bail!("A subtitle line has an end time that is not after its start time.");
+        }
+        if self.clips.iter().any(|c| bad(c.start, c.end)) {
+            anyhow::bail!("A clip has an end time that is not after its start time.");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub version: u32,
+    pub id: String,
+    pub name: String,
+    pub video_path: String,
+    pub updated_ms: u64,
+    #[serde(default)]
+    pub doc: Doc,
+}
+
+/// Facts about the video, written once its preview and audio are ready.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Media {
+    pub duration: f64,
+    /// Size as displayed, after rotation and pixel aspect ratio.
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    pub has_audio: bool,
+    /// The original file plays in the app window without a converted copy.
+    pub direct: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Word {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Range {
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Sort and join overlapping ranges, so no moment is processed twice.
+pub fn merge_ranges(mut ranges: Vec<Range>) -> Vec<Range> {
+    ranges.retain(|r| r.end > r.start);
+    ranges.sort_by(|a, b| a.start.total_cmp(&b.start));
+    let mut out: Vec<Range> = Vec::new();
+    for r in ranges {
+        match out.last_mut() {
+            Some(last) if r.start <= last.end => last.end = last.end.max(r.end),
+            _ => out.push(r),
+        }
+    }
+    out
+}
+
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()[..10].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_ranges_are_joined() {
+        let r = |start, end| Range { start, end };
+        assert_eq!(
+            merge_ranges(vec![r(10.0, 20.0), r(0.0, 5.0), r(15.0, 30.0), r(40.0, 40.0)]),
+            vec![r(0.0, 5.0), r(10.0, 30.0)]
+        );
+    }
+}
