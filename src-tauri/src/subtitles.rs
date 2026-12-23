@@ -1,6 +1,6 @@
 //! Turning lines into SRT and ASS subtitle files.
 
-use crate::model::{Align, Doc, Line, Range, Style};
+use crate::model::{Align, Doc, Line, Range, Row, Style, TextStyle};
 
 /// Lines inside `range`, with times counted from its start.
 pub fn within(lines: &[Line], range: Range) -> Vec<Line> {
@@ -72,8 +72,12 @@ pub fn canvas(width: u32, height: u32) -> (u32, u32) {
     (scale(width), scale(height))
 }
 
-/// Size of the original text compared with the translation above it.
-const SECOND_LINE: f64 = 0.6;
+/// Formatting for the original line, which a style has no room for.
+fn ass_override(t: &TextStyle) -> String {
+    let color = |hex: &str| ass_color(hex).replacen("&H00", "&H", 1) + "&";
+    let font = ass_text(&t.font.replace([',', '\n'], " "));
+    format!("{{\\fn{font}\\fs{}\\b{}\\1c{}\\3c{}\\bord{}}}", t.size, t.weight, color(&t.color), color(&t.outline_color), t.outline_width)
+}
 
 /// Left, middle and right on the bottom row of the keypad that ASS numbers positions by.
 fn column(style: &Style) -> u8 {
@@ -93,7 +97,7 @@ fn ass_style(name: &str, style: &Style, side: u32) -> String {
         outline = ass_color(&style.outline_color),
         bold = if style.weight >= 600 { -1 } else { 0 },
         ow = style.outline_width,
-        align = column(style) + if style.top { 6 } else { 0 },
+        align = column(style) + match style.row { Row::Bottom => 0, Row::Middle => 3, Row::Top => 6 },
         margin = style.margin.round() as i64,
     )
 }
@@ -125,17 +129,20 @@ pub fn ass(lines: &[Line], doc: &Doc, width: u32, height: u32) -> String {
     for line in lines {
         let (speaker, style) = doc.style_of(line);
         let Some((top, below)) = texts(line, style) else { continue };
+        let source = style.source_style();
         let mut text = String::new();
         if let Some(p) = line.pos.or(style.pos) {
             text += &format!("{{\\an{}\\pos({:.0},{:.0})}}", column(style) + 3, p.x * w as f64, p.y * h as f64);
         }
-        // A style can only say bold or not.
-        if !matches!(style.weight, 400 | 700) {
+        if line.target.trim().is_empty() {
+            text += &ass_override(&source);
+        } else if !matches!(style.weight, 400 | 700) {
+            // A style can only say bold or not.
             text += &format!("{{\\b{}}}", style.weight);
         }
         text += &ass_text(top);
         if let Some(below) = below {
-            text += &format!("\\N{{\\fs{}}}{}", (style.size * SECOND_LINE).round(), ass_text(below));
+            text += &format!("\\N{}{}", ass_override(&source), ass_text(below));
         }
         let (style_name, name) = speaker.map_or(("Default", String::new()), |i| (names[i].as_str(), plain(&doc.speakers[i].name)));
         out += &format!("Dialogue: 0,{},{},{style_name},{name},0,0,0,,{text}\n", time(line.start), time(line.end));
@@ -188,7 +195,7 @@ mod tests {
         let speaker = |id: &str, name: &str, style| Speaker { id: id.into(), name: name.into(), color: "#000000".into(), style };
         let doc = Doc {
             speakers: vec![
-                speaker("a", "佐藤, A", Style { top: true, ..Style::default() }),
+                speaker("a", "佐藤, A", Style { row: Row::Top, ..Style::default() }),
                 speaker("b", "", Style { pos: Some(Pos { x: 0.25, y: 0.5 }), ..Style::default() }),
             ],
             ..Doc::default()
@@ -203,11 +210,23 @@ mod tests {
 
     #[test]
     fn weight_and_alignment_reach_the_file() {
-        let doc = Doc { style: Style { weight: 500, align: Align::Left, top: true, ..Style::default() }, ..Doc::default() };
+        let doc = Doc { style: Style { weight: 500, align: Align::Left, row: Row::Top, ..Style::default() }, ..Doc::default() };
         let out = ass(&[line(0.0, 1.0, "", "好")], &doc, 1920, 1080);
         assert!(out.contains(",0,0,0,0,100,100,0,0,1,4,0,7,") && out.contains("{\\b500}好"), "{out}");
         let old: Style = serde_json::from_str(r#"{"font":"A","bold":false}"#).unwrap();
         assert_eq!((old.weight, old.align), (400, Align::Center));
+        let old: Style = serde_json::from_str(r#"{"top":true}"#).unwrap();
+        assert_eq!(old.row, Row::Top);
+    }
+
+    #[test]
+    fn the_original_has_its_own_look() {
+        let source = TextStyle { font: "Yu Gothic".into(), size: 40.0, weight: 400, color: "#FFEE00".into(), outline_color: "#112233".into(), outline_width: 2.5 };
+        let doc = Doc { style: Style { bilingual: true, row: Row::Middle, source: Some(source), ..Style::default() }, ..Doc::default() };
+        let out = ass(&[line(0.0, 1.0, "はい", "是"), line(2.0, 3.0, "はい", "")], &doc, 1920, 1080);
+        let look = "{\\fnYu Gothic\\fs40\\b400\\1c&H00EEFF&\\3c&H332211&\\bord2.5}はい";
+        assert!(out.contains(&format!(",是\\N{look}")) && out.contains(&format!(",,{look}")), "{out}");
+        assert!(out.contains(",0,5,96,96,48,1"), "{out}");
     }
 
     #[test]

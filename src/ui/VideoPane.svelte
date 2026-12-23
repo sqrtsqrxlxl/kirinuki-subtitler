@@ -1,11 +1,11 @@
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { linesAt, styleOf, updateLine, updateStyle } from "../lib/edit";
+  import { linesAt, sourceOf, styleOf, updateLine, updateStyle } from "../lib/edit";
   import { emShare } from "../lib/fonts";
   import { chain, place } from "../lib/layout";
   import type { Session } from "../lib/session.svelte";
   import { formatFrames } from "../lib/time";
-  import type { Align, Line, Media, Pos, Style } from "../lib/types";
+  import type { Align, Line, Media, Pos, Style, TextStyle } from "../lib/types";
 
   let { session, media }: { session: Session; media: Media } = $props();
   let video: HTMLVideoElement;
@@ -26,7 +26,7 @@
 
   function texts(l: Line, style: Style): [string, string] {
     const target = l.target.trim(), source = style.bilingual ? l.source.trim() : "";
-    return target ? [target, source] : [source, ""];
+    return [target, source];
   }
   const shown = $derived(linesAt(session.doc.lines, session.time));
   // Lines that already left the screen can still decide where the shown ones are. They are
@@ -35,7 +35,7 @@
     chain(session.doc.lines, shown).flatMap((line) => {
       const style = styleOf(session.doc, line);
       const [main, second] = texts(line, style);
-      return main ? [{ line, style, main, second, pos: line.pos ?? style.pos, visible: shown.includes(line) }] : [];
+      return main || second ? [{ line, style, main, second, pos: line.pos ?? style.pos, visible: shown.includes(line) }] : [];
     }),
   );
   /** Which part of a text's width its place refers to. */
@@ -49,14 +49,14 @@
     tops = place(
       boxes.flatMap(({ line, style, pos }) => {
         const el = elements[line.id];
-        return el ? [{ line, left: anchorX(style, pos) - ANCHOR[style.align] * el.offsetWidth, width: el.offsetWidth, height: el.offsetHeight, top: style.top, margin: style.margin * unit, free: !!pos }] : [];
+        return el ? [{ line, left: anchorX(style, pos) - ANCHOR[style.align] * el.offsetWidth, width: el.offsetWidth, height: el.offsetHeight, row: style.row, margin: style.margin * unit, free: !!pos }] : [];
       }),
       h,
     );
   });
 
-  const css = (style: Style, size: number) =>
-    `font-size:${size * unit * emShare(style.font, style.weight)}px;line-height:${size * unit}px;-webkit-text-stroke:${style.outlineWidth * 2 * unit}px ${style.outlineColor}`;
+  const css = (style: TextStyle) =>
+    `color:${style.color};font-family:${JSON.stringify(style.font)};font-weight:${style.weight};font-size:${style.size * unit * emShare(style.font, style.weight)}px;line-height:${style.size * unit}px;-webkit-text-stroke:${style.outlineWidth * 2 * unit}px ${style.outlineColor}`;
 
   // Dragging a subtitle moves everything its speaker says; with Shift, only this line.
   let drag: { line: Line; x: number; y: number; from: Pos; centre: boolean; moved: boolean } | null = null;
@@ -141,9 +141,6 @@
           class={["subtitle", { selected: line.id === session.lineId && !session.playing }]}
           data-subtitle={visible ? line.id : undefined}
           style:visibility={visible ? "visible" : "hidden"}
-          style:color={style.color}
-          style:font-family={JSON.stringify(style.font)}
-          style:font-weight={style.weight}
           style:text-align={style.align}
           style:max-width="{w * 0.9}px"
           style:left="{anchorX(style, pos)}px"
@@ -151,8 +148,8 @@
           style:top="{pos ? pos.y * h : (tops.get(line.id) ?? 0)}px"
           onpointerdown={(e) => grab(e, line, style.align)} onpointermove={move} onpointerup={drop} onpointercancel={drop}
         >
-          <div style={css(style, style.size)}>{main}</div>
-          {#if second}<div style={css(style, Math.round(style.size * 0.6))}>{second}</div>{/if}
+          {#if main}<div style={css(style)}>{main}</div>{/if}
+          {#if second}<div style={css(sourceOf(style))}>{second}</div>{/if}
         </div>
       {/each}
       {#if centred}<div class="guide"></div>{/if}

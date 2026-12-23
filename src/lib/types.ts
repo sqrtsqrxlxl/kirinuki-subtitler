@@ -18,20 +18,31 @@ export interface Line extends Range {
 export type Align = "left" | "center" | "right";
 export interface Font { name: string; weights: number[] }
 
-export interface Style {
+export type Row = "top" | "middle" | "bottom";
+
+/** The look of one language. */
+export interface TextStyle {
   readonly font: string;
   readonly size: number;
   /** 100 to 900; 400 is regular and 700 bold. */
   readonly weight: number;
-  readonly align: Align;
   readonly color: string;
   readonly outlineColor: string;
   readonly outlineWidth: number;
-  readonly top: boolean;
+}
+
+/** The look of the translation, and everything both languages share. */
+export interface Style extends TextStyle {
+  readonly align: Align;
+  /** With `align`, one of the nine standard places. */
+  readonly row: Row;
   readonly margin: number;
-  /** A free place in the picture, instead of `top` and `margin`. */
+  /** A free place in the picture, instead of `row` and `margin`. */
   readonly pos?: Pos;
+  /** Show the original under the translation. */
   readonly bilingual: boolean;
+  /** The look of the original, once it has one of its own. See `sourceOf`. */
+  readonly source?: TextStyle;
 }
 
 /** Someone who talks. `color` marks them in the app; the subtitle's own colours are in `style`. */

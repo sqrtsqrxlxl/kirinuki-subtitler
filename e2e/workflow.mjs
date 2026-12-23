@@ -272,7 +272,8 @@ try {
   both = await onVideo();
   assert.ok(Math.abs(both.find((b) => b.id === three.id).x - (mine.x - 60)) < 2);
   await click("//button[contains(@class,'chosen')]");
-  await until("the speaker's style", () => js("return [...document.querySelectorAll('input[name=pos]')].at(-1)?.checked"));
+  // A free place is none of the nine standard ones.
+  await until("the speaker's style", () => js("return document.querySelectorAll('.places button').length === 9 && !document.querySelector('.places [aria-checked=true]')"));
   await sleep(300);
   await shot("4c-speaker-style");
   // Alignment holds the text by its edge; the playback bar and timeline move together.
@@ -282,6 +283,22 @@ try {
   await sleep(200);
   assert.ok((await onVideo()).find((b) => b.id === three.id).x > held.x + 10);
   await click("//button[@aria-label='Centre']");
+  // Japanese has a look of its own, and the nine places work.
+  await click("//input[@aria-label='Show the Japanese']");
+  await js("const e = document.querySelector('[data-language=source] input[aria-label=\"Text colour\"]'); e.value = '#ffee00'; e.dispatchEvent(new Event('input', { bubbles: true }))");
+  doc = await saved(id);
+  assert.equal(doc.speakers[0].style.source.color, "#ffee00");
+  assert.equal(doc.speakers[0].style.color.toLowerCase(), "#ffffff");
+  assert.ok(!doc.speakers[1].style.source && !doc.speakers[1].style.bilingual);
+  await sleep(300);
+  await shot("4e-languages");
+  await click("//button[@aria-label='Top right']");
+  await sleep(200);
+  const corner = (await onVideo()).find((b) => b.id === three.id);
+  assert.ok(corner.x > held.x + 50 && corner.y < held.y - 50, JSON.stringify([held, corner]));
+  await js("document.activeElement.blur()");
+  await keys(CTRL, "z");
+  assert.ok((await saved(id)).speakers[0].style.pos);
   const bar = await js("const r=document.querySelector('.scrub').getBoundingClientRect(); return {x:r.x,y:r.y+r.height/2,w:r.width}");
   const was = await js("return document.querySelector('video').currentTime");
   await drag(bar.x + (was / dur) * bar.w, bar.y, bar.x + bar.w / 2, bar.y);

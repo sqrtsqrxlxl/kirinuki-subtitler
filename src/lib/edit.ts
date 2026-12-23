@@ -1,5 +1,5 @@
 // Every change to a document, as plain functions: old document in, new document out.
-import type { Clip, Doc, Line, Range, Speaker, Style } from "./types";
+import type { Clip, Doc, Line, Range, Speaker, Style, TextStyle } from "./types";
 
 export const MIN_LINE = 0.1;
 export const MIN_CLIP = 0.5;
@@ -93,7 +93,8 @@ export function withSpeakers(doc: Doc, count: number): Doc {
     const color = SPEAKER_COLORS.find((c) => !speakers.some((s) => s.color === c)) ?? SPEAKER_COLORS[0];
     const row = speakers.length % 4;
     const { pos: _, ...base } = doc.style;
-    const style: Style = { ...base, outlineColor: color, margin: base.margin + row * Math.round(base.size * 1.25) };
+    const source = base.source && { source: { ...base.source, outlineColor: color } };
+    const style: Style = { ...base, ...source, outlineColor: color, margin: base.margin + row * Math.round(base.size * 1.25) };
     speakers.push({ id: newId(), name: "", color, style });
   }
   return speakers.length === doc.speakers.length ? doc : { ...doc, speakers };
@@ -107,7 +108,9 @@ export function updateSpeaker(doc: Doc, id: string, change: Partial<Speaker>): D
 export function recolorSpeaker(doc: Doc, id: string, color: string): Doc {
   const s = doc.speakers.find((x) => x.id === id);
   if (!s) return doc;
-  return updateSpeaker(doc, id, { color, style: s.style.outlineColor === s.color ? { ...s.style, outlineColor: color } : s.style });
+  const follow = <T extends TextStyle>(t: T): T => (t.outlineColor === s.color ? { ...t, outlineColor: color } : t);
+  const { source } = s.style;
+  return updateSpeaker(doc, id, { color, style: { ...follow(s.style), ...(source && { source: follow(source) }) } });
 }
 
 /** Their lines stay, without a speaker. */
@@ -118,6 +121,12 @@ export function removeSpeaker(doc: Doc, id: string): Doc {
 export const speakerIndex = (doc: Doc, line: Line) => doc.speakers.findIndex((s) => s.id === line.speaker);
 export const speakerName = (doc: Doc, i: number) => doc.speakers[i]?.name.trim() || (i < 0 ? "No speaker" : `Speaker ${i + 1}`);
 export const styleOf = (doc: Doc, line: Line): Style => doc.speakers[speakerIndex(doc, line)]?.style ?? doc.style;
+
+/** The look of the original. Until it has one of its own, it is like the translation, but smaller. */
+export function sourceOf(style: Style): TextStyle {
+  const { font, size, weight, color, outlineColor, outlineWidth } = style;
+  return style.source ?? { font, size: Math.round(size * 0.6), weight, color, outlineColor, outlineWidth };
+}
 
 /** Change the style of one speaker, or of the lines that have none. */
 export function updateStyle(doc: Doc, speaker: string | undefined, change: Partial<Style>): Doc {

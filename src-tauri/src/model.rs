@@ -53,6 +53,28 @@ fn weight<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Row {
+    Top,
+    Middle,
+    #[default]
+    Bottom,
+}
+
+fn row<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Row, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        Top(bool),
+        Row(Row),
+    }
+    Ok(match Saved::deserialize(d)? {
+        Saved::Top(top) => if top { Row::Top } else { Row::Bottom },
+        Saved::Row(row) => row,
+    })
+}
+
 /// Where the text is held: halfway its height, and at its left edge, middle or right edge
 /// depending on the alignment. As shares of the picture's width and height.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -74,13 +96,45 @@ pub struct Style {
     pub color: String,
     pub outline_color: String,
     pub outline_width: f64,
-    pub top: bool,
+    /// With `align`, one of the nine standard places. Before 0.7 this was `top`, yes or no.
+    #[serde(alias = "top", deserialize_with = "row")]
+    pub row: Row,
+    /// Distance from the top or bottom edge.
     pub margin: f64,
-    /// A free place in the picture, instead of `top` and `margin`.
+    /// A free place in the picture, instead of `row` and `margin`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pos: Option<Pos>,
-    /// Show the original line in smaller text under the translation.
+    /// Show the original line under the translation.
     pub bilingual: bool,
+    /// How the original looks. Until it is given a look of its own, it is like the translation, but smaller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<TextStyle>,
+}
+
+/// The look of the original line; everything else about it comes from its `Style`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TextStyle {
+    pub font: String,
+    pub size: f64,
+    pub weight: u16,
+    pub color: String,
+    pub outline_color: String,
+    pub outline_width: f64,
+}
+
+impl Style {
+    /// Keep in step with `sourceOf` in src/lib/edit.ts.
+    pub fn source_style(&self) -> TextStyle {
+        self.source.clone().unwrap_or_else(|| TextStyle {
+            font: self.font.clone(),
+            size: (self.size * 0.6).round(),
+            weight: self.weight,
+            color: self.color.clone(),
+            outline_color: self.outline_color.clone(),
+            outline_width: self.outline_width,
+        })
+    }
 }
 
 impl Default for Style {
@@ -93,10 +147,11 @@ impl Default for Style {
             color: "#FFFFFF".into(),
             outline_color: "#000000".into(),
             outline_width: 4.0,
-            top: false,
+            row: Row::Bottom,
             margin: 48.0,
             pos: None,
             bilingual: false,
+            source: None,
         }
     }
 }

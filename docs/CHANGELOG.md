@@ -4,6 +4,13 @@ All notable changes to the Subtitler app. Each entry names the panel it applies 
 **01 Clips**, **02 Editor**, **03 Export**, **Debug**, **Home** (project list / import screen),
 **Settings**, or **Backend** (pipeline / server, no visible UI).
 
+## v0.7.0 — not released yet (style profiles)
+
+### New features
+
+- **Style** — Each speaker has separate looks for Chinese and Japanese, side by side.
+- **Style** — Nine standard positions, next to dragging the text anywhere.
+
 ## v0.6.0 — not released yet (after the look review)
 
 ### New features
